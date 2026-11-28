@@ -29,6 +29,28 @@ and the executor holds the venue credentials. The Windows VM
 is billed: Windows needs an x86 shape and a license. Check the price in Oracle's cost estimator
 before applying, or set `create_mt5 = false` until the XP path starts.
 
+## Small layout: one instance (`solo`)
+
+When the allowance is too small for the three instances (this tenancy now reports 2 OCPUs and
+12 GB for A1), Proto runs on one instance, `proto-api` at 1 OCPU / 6 GB, with the role `solo`:
+
+| Runs | Does not run |
+|---|---|
+| API and dashboard on the **paper venue** (`OMS_EXECUTION_BACKEND=paper`), Caddy on 443 | Executor: no venue credential and no Binance, XP or Alpaca route |
+| Watchdog, as a second container (`proto-solo-watchdog`) | Prometheus, Grafana, Redis |
+| Postgres on loopback, the same volume as before | Executor and watchdog instances |
+
+Nothing in it can reach a venue, so `financial_connectivity=false` and
+`real_money_execution=false` stay true. The rule above still holds: `solo` runs only Proto.
+
+1. The instance must be in the `proto-api` dynamic group (`instance.id`), which allows the API's
+   secrets. `solo` reads them without the executor token.
+2. On the instance: `sudo bash deploy/bootstrap.sh solo <vault-ocid> 127.0.0.1 127.0.0.1 <domain>`.
+   It opens 443 only and switches the secret fetch and the deploy timer to `solo`.
+3. `journalctl -u proto-deploy` shows the API healthy and the watchdog started.
+
+Back to the full layout: bootstrap the instance as `api` again and apply the Terraform.
+
 ## 0. Make room in the Always Free allowance
 
 The tenancy's free Arm allowance is 4 OCPUs and 24 GB in total, in the **home region only**

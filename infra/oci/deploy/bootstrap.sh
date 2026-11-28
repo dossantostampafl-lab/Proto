@@ -2,7 +2,7 @@
 # One-time setup of a PROTO instance (Oracle Linux 9, as root). Idempotent: run it again to
 # update the units or the configuration. bastion-run.sh copies this directory over the Bastion.
 #
-#   bootstrap.sh <api|executor|watchdog> <vault-ocid> <executor-ip> <api-ip> [domain]
+#   bootstrap.sh <api|executor|watchdog|solo> <vault-ocid> <executor-ip> <api-ip> [domain]
 #
 # Installs podman, the OCI CLI (Vault reads as the instance principal), the firewall rules of
 # the role, the secret-fetch unit and the pull-based deploy timer. No secret is written here.
@@ -15,6 +15,7 @@ case "$role" in
   api) ports="443 8000" ;;
   executor) ports="8100" ;;
   watchdog) ports="" ;;
+  solo) ports="443" ;;
   *) echo "unknown role: $role" >&2; exit 2 ;;
 esac
 

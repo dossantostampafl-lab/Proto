@@ -750,3 +750,30 @@ def test_a_healthy_deploy_prunes_only_dangling_images(tmp_path: Path) -> None:
         assert calls.read_text().split() == ["image", "prune", "-f"]
         assert done.stdout.rstrip().endswith("done")
         assert ("could not prune unused images" in done.stdout) is logged
+
+
+def test_the_solo_layout_runs_paper_only_with_its_watchdog_and_no_venue_secret() -> None:
+    from apps.api.app.settings import Settings
+
+    deploy = (OCI / "deploy/proto-deploy.sh").read_text()
+    assert re.search(r"solo\) tag=stable ;;", deploy)
+    solo = deploy.split("start() {", 1)[1].split("    solo)\n", 1)[1].split(";;", 1)[0]
+    assert "-e OMS_EXECUTION_BACKEND=paper" in solo
+    assert "EXECUTOR" not in solo and "xp_env_args" not in solo and "alpaca" not in solo
+    assert "--host 127.0.0.1 --port 8000" in solo
+    watchdog = deploy.split("ensure_solo_watchdog() {", 1)[1].split("\n}\n", 1)[0]
+    assert "grep '^WATCHDOG_API_TOKEN=' \"$secrets\"" in watchdog
+    assert "WATCHDOG_API_URL=http://127.0.0.1:8000" in watchdog
+    assert deploy.count('ensure_solo_watchdog "$new"') == 2
+
+    fetch = (OCI / "scripts/fetch-secrets.sh").read_text()
+    roles = dict(re.findall(r"\n  ([a-z-]+)\)\n    pairs=\"(.*?)\" ;;", fetch, re.S))
+    pairs = [line.split("=", 1) for line in roles["solo"].splitlines()]
+    api_allowed = re.search(r"api = \[(.*?)\]", tf("vault.tf"), re.S).group(1)
+    for var, secret in pairs:
+        assert f'"{secret}"' in api_allowed, secret
+        assert var.lower() in Settings.model_fields, var
+    assert not any("EXECUTOR" in var or "CRED" in var for var, _ in pairs)
+
+    bootstrap = (OCI / "deploy/bootstrap.sh").read_text()
+    assert 'solo) ports="443" ;;' in bootstrap

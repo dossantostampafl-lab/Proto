@@ -7,7 +7,9 @@
 #
 # Pull-based on purpose: GitHub publishes images and never reaches this instance
 # (.github/workflows/deploy.yml). The role's tag decides what runs here:
-#   api, watchdog -> :stable     executor -> :executor (moved only on an operator's approval)
+#   api, watchdog, solo -> :stable     executor -> :executor (moved only on an operator's approval)
+# solo is the small layout (docs/runbooks/oracle-setup.md, "Small layout"): one instance runs the
+# API on the paper venue and the watchdog next to it. No executor, so no venue credential is here.
 # A new image that fails its health check is replaced by the previous one, so a bad release
 # leaves the last good one running.
 set -euo pipefail
@@ -26,6 +28,7 @@ log() { echo "proto-deploy[$role]: $*"; }
 case "$role" in
   executor) tag=executor ;;
   api | watchdog) tag=stable ;;
+  solo) tag=stable ;;
   *) log "unknown role"; exit 2 ;;
 esac
 
@@ -148,7 +151,7 @@ sys.exit(0 if len(token) >= 32 and token not in taken else 1)
 PY
 }
 mcp_args() {  # extra podman args for the API, one per line
-  [ "$role" = api ] || return 0
+  [ "$role" = api ] || [ "$role" = solo ] || return 0
   if ! mcp_fetch; then
     log "mcp: proto-mcp-api-token is not readable; the ChatGPT connector stays closed" >&2
     return 0
@@ -246,8 +249,8 @@ ensure_chatgpt_dir() {
   install -d -m 0700 -o 10001 -g 10001 "$chatgpt_dir"
 }
 chatgpt_mounted() {  # the running API container has the ChatGPT session directory
-  [ "$role" = api ] || return 0
-  podman container inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' proto-api \
+  [ "$role" = api ] || [ "$role" = solo ] || return 0
+  podman container inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "proto-${role}" \
     2>/dev/null | grep -q '/home/proto/.config/proto/chatgpt'
 }
 
@@ -280,7 +283,36 @@ start() {  # start <image id>
         -e WATCHDOG_ID=oci-watchdog-1 -e "WATCHDOG_API_URL=http://${API_IP}:8000" \
         -e "WATCHDOG_EXECUTOR_URL=http://${EXECUTOR_IP}:8100" \
         "$image" python -m apps.watchdog >/dev/null ;;
+    solo)
+      # Paper venue only: no executor URL, so no order leaves this instance. Loopback only: Caddy
+      # and the watchdog reach it here, and nothing else needs port 8000.
+      mapfile -t mcp_extra < <(mcp_args)
+      ensure_chatgpt_dir
+      podman run -d --name proto-solo --restart=always --network host --env-file "$secrets" \
+        -v "${chatgpt_dir}:/home/proto/.config/proto/chatgpt:Z" \
+        ${mcp_extra[@]+"${mcp_extra[@]}"} \
+        -e APP_ENV=production -e OMS_EXECUTION_BACKEND=paper \
+        ${DOMAIN:+-e "PUBLIC_ORIGIN=https://${DOMAIN}"} \
+        "$image" uvicorn apps.api.app.main:app --host 127.0.0.1 --port 8000 >/dev/null ;;
   esac
+}
+
+# The small layout's watchdog: a second container from the same image, given only its halt-only
+# token. Recreated when the image changes; it never takes the API down with it.
+ensure_solo_watchdog() {  # ensure_solo_watchdog <image id>
+  [ "$role" = solo ] || return 0
+  local image="$1" name=proto-solo-watchdog env=/run/proto/solo-watchdog.env
+  if [ "$(podman container inspect --format '{{.Image}}' "$name" 2>/dev/null)" = "$image" ] \
+    && [ "$(podman container inspect --format '{{.State.Running}}' "$name" 2>/dev/null)" = true ] \
+    && ! $force; then
+    return 0
+  fi
+  (umask 077 && grep '^WATCHDOG_API_TOKEN=' "$secrets" >"$env") \
+    || { log "watchdog: WATCHDOG_API_TOKEN is missing; the watchdog stays off"; return 0; }
+  podman rm -f "$name" >/dev/null 2>&1 || true
+  podman run -d --name "$name" --restart=always --network host --env-file "$env" \
+    -e WATCHDOG_ID=oci-watchdog-solo -e WATCHDOG_API_URL=http://127.0.0.1:8000 \
+    "$image" python -m apps.watchdog >/dev/null || log "watchdog did not start"
 }
 
 # A container's last lines, with every secret value in the given env files replaced: a failed start
@@ -307,7 +339,7 @@ show_logs() {
 healthy() {
   local url
   case "$role" in
-    api) url="http://127.0.0.1:8000/health" ;;
+    api | solo) url="http://127.0.0.1:8000/health" ;;
     executor) url="http://${EXECUTOR_IP}:8100/health" ;;
     watchdog) url="" ;;
   esac
@@ -328,7 +360,7 @@ healthy() {
 
 # TLS for the dashboard: Caddy on 443 in front of the API, only once a domain is configured.
 ensure_caddy() {
-  [ "$role" = api ] && [ -n "${DOMAIN:-}" ] || return 0
+  { [ "$role" = api ] || [ "$role" = solo ]; } && [ -n "${DOMAIN:-}" ] || return 0
   [ "$(podman container inspect --format '{{.State.Running}}' proto-caddy 2>/dev/null)" = true ] \
     && return 0
   podman rm -f proto-caddy >/dev/null 2>&1 || true
@@ -337,7 +369,7 @@ ensure_caddy() {
 }
 
 case "$role" in
-  api) ensure_db DATABASE_URL ;;
+  api | solo) ensure_db DATABASE_URL ;;
   executor) ensure_db EXECUTOR_DATABASE_URL ;;
 esac
 
@@ -354,6 +386,7 @@ prune_images() {
 if [ "$new" = "$current" ] && [ "$running" = true ] && ! $force && chatgpt_mounted; then
   ensure_caddy
   ensure_alpaca_executor "$new"
+  ensure_solo_watchdog "$new"
   prune_images
   exit 0
 fi
@@ -365,6 +398,7 @@ if healthy; then
   log "healthy on revision $(revision "$new")"
   ensure_caddy
   ensure_alpaca_executor "$new"
+  ensure_solo_watchdog "$new"
   prune_images
   exit 0
 fi
@@ -375,7 +409,7 @@ previous="$(cat "$state/good-image" 2>/dev/null || true)"
 if [ -n "$previous" ] && [ "$previous" != "$new" ] && podman image exists "$previous"; then
   log "revision $(revision "$new") failed its health check; back to $(revision "$previous")"
   start "$previous"
-  healthy || log "the previous revision is unhealthy too"
+  healthy && ensure_solo_watchdog "$previous" || log "the previous revision is unhealthy too"
 else
   log "revision $(revision "$new") failed its health check and there is no previous good image"
 fi

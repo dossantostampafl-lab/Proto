@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pull this instance's secrets from OCI Vault into /run/proto/<role>.env (tmpfs, 0600).
 #
-#   fetch-secrets.sh <api|executor|watchdog>[-alpaca] | api-mcp <vault-ocid>
+#   fetch-secrets.sh <api|executor|watchdog>[-alpaca] | api-mcp | solo <vault-ocid>
 #
 # Authenticates as the instance itself (instance principal): no API key on the box. Each role
 # reads only the secret names its IAM policy allows (infra/oci/iam.tf); a missing secret fails
@@ -32,6 +32,14 @@ EXECUTOR_PERMIT_PUBLIC_KEY=proto-permit-public-key
 EXECUTOR_DATABASE_URL=proto-executor-database-url
 PROTO_CRED_BINANCE_SPOT_TESTNET_MAIN_API_KEY=proto-binance-testnet-key
 PROTO_CRED_BINANCE_SPOT_TESTNET_MAIN_API_SECRET=proto-binance-testnet-secret" ;;
+  # The small layout (API on the paper venue + watchdog on one instance): the API's secrets
+  # without the executor token, read through the api IAM group.
+  solo)
+    pairs="OPERATOR_API_TOKEN=proto-operator-token
+DATABASE_URL=proto-api-database-url
+WATCHDOG_API_TOKEN=proto-watchdog-api-token
+RISK_PERMIT_PRIVATE_KEY=proto-permit-private-key
+TRADINGVIEW_WEBHOOK_SECRET=proto-tradingview-secret" ;;
   watchdog)
     pairs="WATCHDOG_API_TOKEN=proto-watchdog-api-token
 WATCHDOG_EXECUTOR_TOKEN=proto-watchdog-executor-token" ;;
