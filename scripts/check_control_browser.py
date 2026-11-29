@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -83,7 +84,7 @@ async def exercise(port: int, output: Path) -> None:
                     await expect(room.locator(".fc-queue")).to_be_visible()
                     # The real API seeds this extra pair beyond the six room stations.
                     roster = room.locator(".fc-roster")
-                    await roster.get_by_role("button", name="BNBUSDT", exact=False).click()
+                    await roster.get_by_role("button", name=re.compile(r"BNBUSDT.*Online")).click()
                     await expect(room.locator(".fc-agent-detail")).to_contain_text("BNBUSDT")
                     await room.get_by_role("button", name="Fechar detalhes do agente").click()
                     await expect(room.locator(".fc-agent-detail")).to_have_count(0)

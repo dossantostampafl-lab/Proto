@@ -187,9 +187,9 @@ function AgentRoster({ agents, actions, b3, xpLive, available, selectedId, onSel
       <header>AGENTES {available && <small>{agents.length}</small>}</header>
       {!available ? <p className="fc-note">AGENT ROSTER UNAVAILABLE</p> : agents.length === 0 ? <p className="fc-note">Nenhum agente cadastrado.</p> :
         <ul>{agents.map((a, i) => <li key={a.id}>
-          <button type="button" className="fc-roster-select" aria-label={`Abrir agente ${a.name ?? a.id} · ${a.symbol}`} aria-pressed={selectedId === a.id} onClick={() => onSelect(a.id)}>
+          <button type="button" className="fc-roster-select" aria-pressed={selectedId === a.id} onClick={() => onSelect(a.id)}>
             <Avatar hue={STATIONS_AT[i % STATIONS_AT.length].hue} active={a.status === "ACTIVE"} />
-            <b>{a.name ?? a.id}</b>
+            <b>{a.name ?? a.id}<span className="sr-only"> · {a.symbol}</span></b>
             <span className={a.status === "ACTIVE" ? "on" : "off"}><i />{a.status === "ACTIVE" ? "Online" : "Eliminado"}</span>
             <small>{statusLine(a, lastFor(a, actions), b3, xpLive)}</small>
           </button>
