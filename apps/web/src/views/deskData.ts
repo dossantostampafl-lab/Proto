@@ -78,25 +78,40 @@ export const isUs = (instrumentId: string | null) => Boolean(instrumentId?.start
 export const stepValue = (v: unknown): string => (v == null ? "—" : Array.isArray(v) ? (v.length ? v.map(x => (typeof x === "string" ? x : JSON.stringify(x))).join(", ") : "none") : typeof v === "object" ? JSON.stringify(v) : String(v));
 export function assertNever(value: never): never { throw new Error(`unhandled state ${JSON.stringify(value)}`); }
 
-// ---------- the B3 session, from the clock ----------
-export type B3Session = { open: boolean; local: string; weekday: string };
-/** Regular B3 hours in America/Sao_Paulo, as the Risk Engine reads them: Mon-Fri, 10:00 <= time < 17:55. No holiday calendar. */
-export function b3Session(at: number): B3Session {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at));
-  const part = (type: string) => parts.find(p => p.type === type)?.value ?? "";
-  const minutes = Number(part("hour")) * 60 + Number(part("minute"));
-  const weekday = part("weekday");
-  return { open: weekday !== "Sat" && weekday !== "Sun" && minutes >= 600 && minutes < 1075, local: `${part("hour")}:${part("minute")}`, weekday };
+// ---------- trader roster ----------
+export function isVirtualRoster(value: unknown): value is Record<string, unknown> & { agents: unknown[] } {
+  return isRecord(value) && value.capital === "VIRTUAL" && Array.isArray(value.agents);
 }
 
-export type UsSession = B3Session;
-/** Regular US hours in America/New_York, as the Risk Engine reads them: Mon-Fri, 09:30 <= time < 16:00. No holiday calendar. */
-export function usSession(at: number): UsSession {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at));
+export function readRosterAgent(raw: unknown) {
+  if (!isRecord(raw) || !isRecord(raw.slot)) return null;
+  const id = str(raw.agent_id);
+  const status = str(raw.status);
+  if (!id || !status) return null;
+  const slot = raw.slot;
+  return { raw, slot, id, status, instrument: str(slot.instrument_id), kind: str(slot.kind) };
+}
+
+// ---------- market sessions ----------
+export type MarketSession = { open: boolean; local: string; weekday: string };
+
+function regularSession(at: number, timeZone: string, opensAt: number, closesAt: number): MarketSession {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at));
   const part = (type: string) => parts.find(p => p.type === type)?.value ?? "";
   const minutes = Number(part("hour")) * 60 + Number(part("minute"));
   const weekday = part("weekday");
-  return { open: weekday !== "Sat" && weekday !== "Sun" && minutes >= 570 && minutes < 960, local: `${part("hour")}:${part("minute")}`, weekday };
+  const open = weekday !== "Sat" && weekday !== "Sun" && minutes >= opensAt && minutes < closesAt;
+  return { open, local: `${part("hour")}:${part("minute")}`, weekday };
+}
+
+/** Regular B3 hours in America/Sao_Paulo, as the Risk Engine reads them: Mon-Fri, 10:00 <= time < 17:55. No holiday calendar. */
+export function b3Session(at: number): MarketSession {
+  return regularSession(at, "America/Sao_Paulo", 600, 1075);
+}
+
+/** Regular US hours in America/New_York, as the Risk Engine reads them: Mon-Fri, 09:30 <= time < 16:00. No holiday calendar. */
+export function usSession(at: number): MarketSession {
+  return regularSession(at, "America/New_York", 570, 960);
 }
 
 /**
@@ -105,11 +120,7 @@ export function usSession(at: number): UsSession {
  * unreadable XP executor is the schedule, not a fault.
  */
 export function xpNodeScheduled(at: number): boolean {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at));
-  const part = (type: string) => parts.find(p => p.type === type)?.value ?? "";
-  const minutes = Number(part("hour")) * 60 + Number(part("minute"));
-  const weekday = part("weekday");
-  return weekday !== "Sat" && weekday !== "Sun" && minutes >= 570 && minutes < 1090;
+  return regularSession(at, "America/Sao_Paulo", 570, 1090).open;
 }
 
 // ---------- polling that stops with the drawer and with a hidden tab ----------
@@ -229,16 +240,20 @@ export const parseOrders = (raw: unknown): Order[] | null => isRecord(raw) && Ar
   : null;
 
 export type XpBlock = { accountId: string | null; mode: string | null; unavailable: boolean; halted: boolean | null; balances: { asset: string; total: string; opening: string | null; reserved: string | null }[] };
+export type LedgerAccount = {
+  quote: string; equity: string | null; exposure: string | null;
+  startOfDay: string | null; reference: string | null;
+};
 export type Ledger = {
   accountId: string | null; mode: string | null; venue: string | null; unavailable: boolean;
-  accounts: { quote: string; equity: string | null; exposure: string | null }[];
+  accounts: LedgerAccount[];
   balances: { asset: string; total: string; reserved: string | null }[];
   xp: XpBlock | null;
   /** The Alpaca US paper account (ledger "alpaca_us"), present only when Alpaca routing is on. */
   us: XpBlock | null;
 };
 export const parseLedger = (raw: unknown): Ledger | null => {
-  if (!isRecord(raw)) return null;
+  if (!isRecord(raw) || !isRecord(raw.accounts)) return null;
   const xp = isRecord(raw.xp_b3) ? raw.xp_b3 : null, us = isRecord(raw.alpaca_us) ? raw.alpaca_us : null;
   const block = (b: Record<string, unknown>): XpBlock => ({
     accountId: str(b.account_id), mode: str(b.mode), unavailable: b.unavailable === true, halted: bool(b.venue_halted),
@@ -246,7 +261,13 @@ export const parseLedger = (raw: unknown): Ledger | null => {
   });
   return {
     accountId: str(raw.account_id), mode: str(raw.mode), venue: str(raw.venue), unavailable: raw.unavailable === true,
-    accounts: Object.entries(rec(raw.accounts)).map(([quote, a]) => ({ quote, equity: finiteDecimal(rec(a).equity), exposure: finiteDecimal(rec(a).gross_exposure) })),
+    accounts: Object.entries(raw.accounts).map(([quote, a]) => {
+      const account = rec(a);
+      return {
+        quote, equity: finiteDecimal(account.equity), exposure: finiteDecimal(account.gross_exposure),
+        startOfDay: finiteDecimal(account.start_of_day_equity), reference: finiteDecimal(account.reference_capital),
+      };
+    }),
     balances: Object.entries(rec(raw.balances)).flatMap(([asset, b]) => { const t = decimalOrZero(rec(b).total); return t === null ? [] : [{ asset, total: t, reserved: decimalOrZero(rec(b).reserved) }]; }),
     xp: xp ? block(xp) : null,
     us: us ? block(us) : null,

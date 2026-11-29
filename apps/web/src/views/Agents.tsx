@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { usePoll } from "../hooks";
 import { Empty, Panel, Stat } from "../ui";
-import { bool, finiteDecimal, fmt2, isRecord, num, orDash, parseDecisions, rec, short, str, strs } from "./deskData";
+import { bool, finiteDecimal, fmt2, isRecord, isVirtualRoster, num, orDash, parseDecisions, readRosterAgent, rec, short, str, strs } from "./deskData";
 import "./agents.css";
 import { AgentConversation } from "./AgentConversation";
 import { FinRobots } from "./FinRobots";
@@ -22,13 +22,13 @@ type AgentRow = {
 type Totals = { agents: number | null; active: number | null; eliminated: number | null; allocated: string | null; reference: string | null; unallocated: string | null; equity: string | null };
 type RosterView = { agents: AgentRow[]; totals: Totals; enabled: boolean | null; synced: boolean | null; mode: string };
 type Contract = { name: string; capability: string; owner: string; modes: string[]; riskGate: boolean | null };
-function parseAgent(raw: unknown): AgentRow | null {
-  if (!isRecord(raw) || !isRecord(raw.slot)) return null;
-  const id = str(raw.agent_id), instrument = str(raw.slot.instrument_id), status = str(raw.status);
-  if (!id || !instrument || !status) return null;
+function parseAgent(value: unknown): AgentRow | null {
+  const agent = readRosterAgent(value);
+  if (!agent || !agent.instrument) return null;
+  const { raw, id, instrument, status, kind } = agent;
   const book = rec(raw.book);
   return {
-    id, name: str(raw.name) ?? id, status, instrument, kind: str(raw.slot.kind) ?? "—", generation: num(raw.generation),
+    id, name: str(raw.name) ?? id, status, instrument, kind: kind ?? "—", generation: num(raw.generation),
     createdAt: str(raw.created_at), eliminatedAt: str(raw.eliminated_at), eliminationReason: str(raw.elimination_reason),
     capital: str(raw.capital_brl), equity: str(raw.equity_brl), pnl: str(raw.pnl_brl), pnlQuote: str(raw.pnl_quote),
     unrealized: str(raw.unrealized_pnl_quote), mark: str(raw.mark), valuation: str(raw.valuation), survival: str(raw.survival_multiplier),
@@ -37,7 +37,7 @@ function parseAgent(raw: unknown): AgentRow | null {
 }
 
 function parseRoster(raw: unknown): RosterView | null {
-  if (!isRecord(raw) || !Array.isArray(raw.agents) || raw.capital !== "VIRTUAL") return null;
+  if (!isVirtualRoster(raw)) return null;
   const t = rec(raw.totals);
   return {
     agents: raw.agents.map(parseAgent).filter((a): a is AgentRow => a !== null),

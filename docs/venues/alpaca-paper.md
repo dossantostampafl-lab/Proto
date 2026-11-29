@@ -90,8 +90,8 @@ Alpaca fill. An agent about to trade reads only its own venue.
 
 On the dashboard, the floor shows a **US · Alpaca** strip (paper account, the New York session,
 the USD balance) whenever Alpaca routing is on. The Fusion, Risk and OMS desks have Alpaca
-sections, and the "Prédio" view has a third floor, **03 · US / Alpaca (paper)**, with the US agents
-and the limits of the USD account.
+sections. US agents are listed in the **Agents** tab, and their details in the Control Room identify
+the Alpaca paper environment.
 
 ## Enabling it (operator)
 

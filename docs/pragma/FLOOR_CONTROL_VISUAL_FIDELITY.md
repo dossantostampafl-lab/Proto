@@ -1,6 +1,7 @@
 # Floor Control — visual fidelity acceptance contract
 
-Status: implementation specification, NOT proof of visual completion.
+Historical design specification. See [Trading floor and control room](../dashboard/trading-floor.md)
+for the current implementation on the approved image.
 
 ## Reference
 Five user-supplied screenshots in the conversation (24 October 2026) show a high-angle isometric futuristic operations room. They are visual references, not repository assets. Do not redistribute screenshots or copy external characters/branding.

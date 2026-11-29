@@ -36,7 +36,7 @@ watchdog and Binance executor tokens.
 |---|---|
 | Catalog | `B3_INSTRUMENTS` (`PETR4F`, `VALE3F`, `BOVA11F`: lot 1, tick 0.01, BRL, exchange session, `America/Sao_Paulo`) join the Risk Engine, the agents and the account view. They are **not** in `PAPER_INSTRUMENTS`, which the drills, the strategy and the paper venue keep iterating. |
 | Dispatch | `oms_surface._dispatch` picks the client by `intent.venue`. The executor refuses intents for another venue (422) as a second guard. |
-| Quotes | `b3_quotes.B3QuoteFeed` polls the XP executor's `GET /v1/quotes` every 2 s. A quote keeps the **terminal's own timestamp**, so the agents and the Risk Engine refuse it by age once the market closes or the feed stops. A symbol that turns unusable is dropped, never kept at an old price. |
+| Quotes | `executor_quotes.ExecutorQuoteFeed` polls the XP executor's `GET /v1/quotes` every 2 s. A quote keeps the **terminal's own timestamp**, so the agents and the Risk Engine refuse it by age once the market closes or the feed stops. A symbol that turns unusable is dropped, never kept at an old price. |
 | Session | The Risk Engine's existing `session_open` check applies (B3 regular hours in São Paulo time). |
 | Account | BRL equity, positions and checkpoints come from the **XP ledger** (`executor-xp-b3` checkpoints, separate from Binance's). USDT stays on Binance. Opening holdings are outside the book, as for Binance. |
 | Halts | A reconciliation divergence or a halted executor kills **its venue only** (`KillScope.VENUE`) and records a promotion violation for that venue. |

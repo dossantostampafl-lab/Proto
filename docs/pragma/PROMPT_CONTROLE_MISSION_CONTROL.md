@@ -1,6 +1,7 @@
 # Prompt — vista "Controle" (mission control) igual à referência
 
-Cole este prompt inteiro no Codex. Ele é autocontido.
+Registro histórico da proposta de renderização da sala. A implementação atual e suas fontes
+de dados estão descritas em [Trading floor and control room](../dashboard/trading-floor.md).
 
 ---
 
