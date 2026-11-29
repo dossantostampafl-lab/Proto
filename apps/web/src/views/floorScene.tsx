@@ -9,7 +9,7 @@ import { type Sym, SYMBOLS } from "../api";
 import ROOM from "../assets/floor-room.webp";
 import type { Shared } from "../main";
 import { pct, usd } from "../ui";
-import { changeOf, type FloorAction, type FloorState, isHalted, priceOf, sparkPath, STAGES, STATIONS, type StationId, type Tone, TONE_COLOR, TONE_LABEL } from "./floorModel";
+import { changeOf, type FloorAction, type FloorState, isHalted, priceOf, sparkPath, STAGES, STATIONS, type StationId, TONE_COLOR, TONE_LABEL } from "./floorModel";
 import type { XpLaneState } from "./deskData";
 import { VectorScene } from "./floorSceneVector";
 

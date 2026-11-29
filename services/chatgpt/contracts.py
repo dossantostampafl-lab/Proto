@@ -1,11 +1,10 @@
 # Adapted from The Creation OS; see third_party/the_creation_os/UPSTREAM.md.
 from __future__ import annotations
 
-from datetime import datetime
 from enum import IntEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 class CostTier(IntEnum):
@@ -24,27 +23,6 @@ class ModelRequirements(BaseModel):
     routing_strategy: Literal["ordered", "benchmark"] = "ordered"
     requires_streaming: bool = False
     max_output_tokens: int | None = Field(default=None, ge=1)
-
-
-class ProviderModelProfile(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    provider: str = Field(..., min_length=1)
-    model: str = Field(..., min_length=1)
-    capabilities: frozenset[str] = Field(default_factory=frozenset)
-    cost_tier: CostTier = CostTier.UNKNOWN
-    is_default: bool = False
-
-
-class ProviderBenchmarkEvidence(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    provider: str = Field(..., min_length=1)
-    model: str = Field(..., min_length=1)
-    suite_id: str = Field(..., min_length=1)
-    score: float = Field(..., ge=0.0, le=1.0)
-    sample_count: int = Field(..., ge=1)
-    observed_at: datetime
 
 
 class InferenceRequest(BaseModel):
@@ -107,16 +85,8 @@ class ProviderUnavailable(InferenceError):
     code: str = "PROVIDER_UNAVAILABLE"
 
 
-class InferenceBudgetError(ProviderUnavailable):
-    code: Literal["INFERENCE_BUDGET_ERROR"] = "INFERENCE_BUDGET_ERROR"
-
-
 class InferenceRateLimitError(ProviderUnavailable):
     code: Literal["INFERENCE_RATE_LIMIT"] = "INFERENCE_RATE_LIMIT"
-
-
-class InferenceTimeoutError(ProviderUnavailable):
-    code: Literal["INFERENCE_TIMEOUT"] = "INFERENCE_TIMEOUT"
 
 
 class InferenceUpstreamResponseError(ProviderUnavailable):

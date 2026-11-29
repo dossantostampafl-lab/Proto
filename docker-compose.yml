@@ -2,8 +2,9 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile.api
-    # The dashboard needs the full application; the isolated read-only monitor lives in docker-compose.live.yml.
+      dockerfile: Dockerfile
+      target: application
+    # API and built dashboard share :8000; Vite is an optional development service.
     command: ["uvicorn", "apps.api.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       APP_ENV: live-monitoring
@@ -14,7 +15,11 @@ services:
       LIVE_HISTORY_PRUNE_EVERY_WRITES: "1000"
       DATABASE_URL: postgresql+asyncpg://prediction:prediction@postgres:5432/prediction_quant
       REDIS_URL: redis://redis:6379/0
+      EVENT_BUS_BACKEND: ${EVENT_BUS_BACKEND:-memory}
+      OMS_EXECUTION_BACKEND: paper
       PERSISTENCE_ENABLED: "true"
+      LIVE_PERSISTENCE_ENABLED: "true"
+      CONTROL_PERSISTENCE_ENABLED: "true"
       CREATION_BRIDGE_SHARED_SECRET: ${CREATION_BRIDGE_SHARED_SECRET:-local-creation-proto-bridge-change-me-2026}
       OPERATOR_API_TOKEN: ${OPERATOR_API_TOKEN:-}
       # Phase 6b: the watchdog's halt-only token (>= 32 chars, not the operator's).
@@ -29,7 +34,7 @@ services:
         - -c
         - >-
           import urllib.request;
-          urllib.request.urlopen('http://127.0.0.1:8000/live/ready', timeout=2).read()
+          urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).read()
       interval: 10s
       timeout: 3s
       retries: 12
@@ -39,6 +44,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+        required: false
 
   # Independent watchdog (docs/watchdog/watchdog.md). Opt in: `docker compose --profile watchdog up`
   # with WATCHDOG_API_TOKEN set. It only reads the API and halts it; it never releases.
@@ -59,11 +65,12 @@ services:
         condition: service_healthy
 
   web:
+    profiles: ["dev"]
     image: node:22-alpine
     working_dir: /app
     volumes:
       - ./apps/web:/app
-    command: sh -c "npm install && npm run dev"
+    command: sh -c "npm ci && npm run dev"
     environment:
       VITE_API_BASE_URL: http://localhost:8000
     ports:
@@ -86,6 +93,7 @@ services:
       - proto_pgdata:/var/lib/postgresql/data
 
   redis:
+    profiles: ["redis"]
     image: redis:8-alpine
     command: redis-server --save "" --appendonly no
     healthcheck:
@@ -95,6 +103,7 @@ services:
       retries: 10
 
   prometheus:
+    profiles: ["monitoring"]
     image: prom/prometheus:v3.5.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -110,6 +119,7 @@ services:
       - api
 
   grafana:
+    profiles: ["monitoring"]
     image: grafana/grafana:12.1.0
     environment:
       GF_USERS_ALLOW_SIGN_UP: "false"
