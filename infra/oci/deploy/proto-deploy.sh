@@ -32,6 +32,10 @@ case "$role" in
   *) log "unknown role"; exit 2 ;;
 esac
 
+# Both API layouts share the database, dashboard and ChatGPT session identity.
+service_role="$role"
+[ "$role" = solo ] && service_role=api
+
 # Secrets come from the Vault into tmpfs; a missing one stops the deploy before anything restarts.
 if [ ! -s "$secrets" ] || $force; then
   systemctl restart proto-secrets.service
@@ -39,13 +43,17 @@ fi
 
 podman pull -q "${IMAGE}:${tag}" >/dev/null
 new="$(podman image inspect --format '{{.Id}}' "${IMAGE}:${tag}")"
-current="$(podman container inspect --format '{{.Image}}' "proto-${role}" 2>/dev/null || true)"
-running="$(podman container inspect --format '{{.State.Running}}' "proto-${role}" 2>/dev/null || echo false)"
+current="$(podman container inspect --format '{{.Image}}' "proto-${service_role}" 2>/dev/null || true)"
+running="$(podman container inspect --format '{{.State.Running}}' "proto-${service_role}" 2>/dev/null || echo false)"
+current_role="$role"
+if [ "$service_role" = api ]; then
+  current_role="$(podman container inspect --format '{{index .Config.Labels "proto.role"}}' proto-api 2>/dev/null || true)"
+fi
 revision() { podman image inspect --format '{{index .Labels "org.opencontainers.image.revision"}}' "$1"; }
 
 # The database password lives only inside the URL secret; Postgres gets it from a tmpfs file.
 ensure_db() {
-  local var="$1" url user password db dbenv="/run/proto/${role}-db.env"
+  local var="$1" url user password db dbenv="/run/proto/${service_role}-db.env"
   url="$(grep "^${var}=" "$secrets" | cut -d= -f2-)"
   [[ "$url" =~ ^postgresql\+asyncpg://([^:]+):([^@]+)@127\.0\.0\.1:5432/(.+)$ ]] \
     || { log "$var is not a local postgresql+asyncpg URL"; exit 1; }
@@ -55,7 +63,7 @@ ensure_db() {
   # Postgres shares the host network and listens on loopback only. A published port (-p) depends
   # on podman's NAT rules, which every firewall-cmd --reload (bootstrap.sh) wipes: the app then got
   # "connection refused" on 127.0.0.1:5432 while the database itself was up.
-  local name="proto-${role}-db"
+  local name="proto-${service_role}-db"
   if [ "$(podman container inspect --format '{{.State.Running}}' "$name" 2>/dev/null)" != true ] \
     || [ "$(podman container inspect --format '{{.HostConfig.NetworkMode}}' "$name" 2>/dev/null)" != host ]; then
     podman rm -f "$name" >/dev/null 2>&1 || true
@@ -250,13 +258,16 @@ ensure_chatgpt_dir() {
 }
 chatgpt_mounted() {  # the running API container has the ChatGPT session directory
   [ "$role" = api ] || [ "$role" = solo ] || return 0
-  podman container inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "proto-${role}" \
+  podman container inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "proto-${service_role}" \
     2>/dev/null | grep -q '/home/proto/.config/proto/chatgpt'
 }
 
 start() {  # start <image id>
   local image="$1"
-  podman rm -f "proto-${role}" >/dev/null 2>&1 || true
+  podman rm -f "proto-${service_role}" >/dev/null 2>&1 || true
+  if [ "$role" = api ]; then
+    podman rm -f proto-solo-watchdog >/dev/null 2>&1 || true
+  fi
   case "$role" in
     api)
       mapfile -t xp_args < <(xp_env_args)
@@ -264,6 +275,7 @@ start() {  # start <image id>
       mapfile -t mcp_extra < <(mcp_args)
       ensure_chatgpt_dir
       podman run -d --name proto-api --restart=always --network host --env-file "$secrets" \
+        --label "proto.role=$role" \
         -v "${chatgpt_dir}:/home/proto/.config/proto/chatgpt:Z" \
         ${xp_args[@]+"${xp_args[@]}"} ${alpaca_extra[@]+"${alpaca_extra[@]}"} \
         ${mcp_extra[@]+"${mcp_extra[@]}"} \
@@ -288,7 +300,8 @@ start() {  # start <image id>
       # and the watchdog reach it here, and nothing else needs port 8000.
       mapfile -t mcp_extra < <(mcp_args)
       ensure_chatgpt_dir
-      podman run -d --name proto-solo --restart=always --network host --env-file "$secrets" \
+      podman run -d --name proto-api --restart=always --network host --env-file "$secrets" \
+        --label "proto.role=$role" \
         -v "${chatgpt_dir}:/home/proto/.config/proto/chatgpt:Z" \
         ${mcp_extra[@]+"${mcp_extra[@]}"} \
         -e APP_ENV=production -e OMS_EXECUTION_BACKEND=paper \
@@ -333,7 +346,7 @@ for line in sys.stdin:
 }
 show_logs() {
   # Missing files are skipped: the MCP token exists only on an API that has one.
-  masked_logs "proto-${role}" "$secrets" "/run/proto/${role}-db.env" "$mcp_env"
+  masked_logs "proto-${service_role}" "$secrets" "/run/proto/${service_role}-db.env" "$mcp_env"
 }
 
 healthy() {
@@ -345,12 +358,12 @@ healthy() {
   esac
   for _ in $(seq 45); do
     sleep 2
-    [ "$(podman container inspect --format '{{.State.Running}}' "proto-${role}" 2>/dev/null)" = true ] \
+    [ "$(podman container inspect --format '{{.State.Running}}' "proto-${service_role}" 2>/dev/null)" = true ] \
       || continue
     if [ -z "$url" ]; then
       # No HTTP surface: alive for 20 s without a restart counts as healthy.
       sleep 20
-      [ "$(podman container inspect --format '{{.RestartCount}}' "proto-${role}")" = 0 ] && return 0
+      [ "$(podman container inspect --format '{{.RestartCount}}' "proto-${service_role}")" = 0 ] && return 0
       return 1
     fi
     curl -fsS --max-time 3 "$url" >/dev/null 2>&1 && return 0
@@ -383,7 +396,8 @@ prune_images() {
 }
 
 # An API container from before the ChatGPT mount is restarted once to gain it.
-if [ "$new" = "$current" ] && [ "$running" = true ] && ! $force && chatgpt_mounted; then
+if [ "$new" = "$current" ] && [ "$running" = true ] && [ "$current_role" = "$role" ] \
+  && ! $force && chatgpt_mounted; then
   ensure_caddy
   ensure_alpaca_executor "$new"
   ensure_solo_watchdog "$new"

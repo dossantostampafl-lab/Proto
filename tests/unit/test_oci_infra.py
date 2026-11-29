@@ -777,3 +777,81 @@ def test_the_solo_layout_runs_paper_only_with_its_watchdog_and_no_venue_secret()
 
     bootstrap = (OCI / "deploy/bootstrap.sh").read_text()
     assert 'solo) ports="443" ;;' in bootstrap
+
+
+def test_api_and_solo_switch_in_place_even_on_the_same_image(tmp_path: Path) -> None:
+    deploy = (OCI / "deploy/proto-deploy.sh").read_text()
+    # Execute the actual deployment flow with Podman/Vault/TLS replaced by offline fakes.
+    deploy = deploy.replace("/etc/proto", str(tmp_path / "etc"))
+    deploy = deploy.replace("/run/proto", str(tmp_path / "run"))
+    deploy = deploy.replace("/var/lib/proto", str(tmp_path / "state"))
+    for directory in ("etc", "run", "state", "containers"):
+        (tmp_path / directory).mkdir()
+    (tmp_path / "etc/deploy.env").write_text(
+        "IMAGE=example/proto\nEXECUTOR_IP=10.0.0.2\nAPI_IP=10.0.0.1\nDOMAIN=\n"
+    )
+    for role in ("api", "solo"):
+        (tmp_path / f"run/{role}.env").write_text(
+            "DATABASE_URL=postgresql+asyncpg://user:password@127.0.0.1:5432/proto\n"
+            f"WATCHDOG_API_TOKEN={'w' * 40}\n"
+        )
+    # A persistent database value predates the layout changes. Removing a container leaves it.
+    volume = tmp_path / "state/proto-api-db"
+    volume.write_text("existing-risk-controls")
+    fake = r"""
+sleep() { :; }
+curl() { :; }
+install() { :; }
+podman() {
+  printf '%s\n' "$*" >>"$SIM/calls"
+  case "$1 $2" in
+    "pull -q" | "image prune" | "exec "* | "logs "*) return 0 ;;
+    "image inspect") echo same-image ;;
+    "container inspect")
+      local name="${@: -1}"
+      [ -f "$SIM/containers/$name" ] || return 1
+      case "$4" in
+        *State.Running*) echo true ;;
+        *NetworkMode*) echo host ;;
+        *Config.Labels*) cat "$SIM/containers/$name" ;;
+        *Mounts*) echo /home/proto/.config/proto/chatgpt ;;
+        *) echo same-image ;;
+      esac ;;
+    "rm -f") rm -f "$SIM/containers/$3" ;;
+    "run -d")
+      local name= label= arg
+      while [ "$#" -gt 0 ]; do
+        arg="$1"; shift
+        case "$arg" in
+          --name) name="$1"; shift ;;
+          --label) label="${1#proto.role=}"; shift ;;
+        esac
+      done
+      printf '%s' "$label" >"$SIM/containers/$name" ;;
+    *) echo "unexpected Podman call: $*" >&2; return 1 ;;
+  esac
+}
+"""
+    script = tmp_path / "deploy.sh"
+    script.write_text(fake + "\n" + deploy)
+    calls = tmp_path / "calls"
+    for role, restart in (("api", True), ("solo", True), ("solo", False), ("api", True)):
+        calls.write_text("")
+        (tmp_path / "etc/role").write_text(role)
+        subprocess.run(
+            ["bash", str(script)],
+            env={**os.environ, "SIM": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        commands = calls.read_text().splitlines()
+        starts = [line for line in commands if line.startswith("run -d --name proto-api ")]
+        assert bool(starts) is restart
+        assert (tmp_path / "containers/proto-api").read_text() == role
+        assert (tmp_path / "containers/proto-solo-watchdog").exists() is (role == "solo")
+        assert "proto-solo-db" not in calls.read_text()
+        assert volume.read_text() == "existing-risk-controls"
+        if starts:
+            backend = "paper" if role == "solo" else "executor"
+            assert f"OMS_EXECUTION_BACKEND={backend}" in starts[0]

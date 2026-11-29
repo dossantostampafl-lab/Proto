@@ -40,8 +40,10 @@ When the allowance is too small for the three instances (this tenancy now report
 | Watchdog, as a second container (`proto-solo-watchdog`) | Prometheus, Grafana, Redis |
 | Postgres on loopback, the same volume as before | Executor and watchdog instances |
 
-Nothing in it can reach a venue, so `financial_connectivity=false` and
-`real_money_execution=false` stay true. The rule above still holds: `solo` runs only Proto.
+Orders use the paper venue. `financial_connectivity` and `real_money_execution` remain `false`.
+The rule above still holds: `solo` runs only Proto.
+Both API layouts use `proto-api`, the persistent `proto-api-db` volume, and the same ChatGPT
+session directory. Switching roles restarts the API even when the image has not changed.
 
 1. The instance must be in the `proto-api` dynamic group (`instance.id`), which allows the API's
    secrets. `solo` reads them without the executor token.
@@ -50,6 +52,7 @@ Nothing in it can reach a venue, so `financial_connectivity=false` and
 3. `journalctl -u proto-deploy` shows the API healthy and the watchdog started.
 
 Back to the full layout: bootstrap the instance as `api` again and apply the Terraform.
+The local `proto-solo-watchdog` is removed when the API returns to the distributed layout.
 
 ## 0. Make room in the Always Free allowance
 

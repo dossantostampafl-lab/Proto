@@ -23,6 +23,9 @@ dnf -y -q install oraclelinux-developer-release-el9
 dnf -y -q install podman firewalld python39-oci-cli
 
 systemctl enable --now firewalld
+if [ "$role" = solo ]; then
+  firewall-cmd -q --permanent --remove-port=8000/tcp
+fi
 for port in $ports; do firewall-cmd -q --permanent --add-port="${port}/tcp"; done
 firewall-cmd -q --reload
 
