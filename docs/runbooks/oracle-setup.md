@@ -44,6 +44,10 @@ Orders use the paper venue. `financial_connectivity` and `real_money_execution` 
 The rule above still holds: `solo` runs only Proto.
 Both API layouts use `proto-api`, the persistent `proto-api-db` volume, and the same ChatGPT
 session directory. Switching roles restarts the API even when the image has not changed.
+The paper environment uses a separate logical database, `<original_database>_paper`, in that
+volume. Each environment retains its own agent books, equity checkpoints, orders and risk
+controls. The original testnet database remains available when returning to `api`.
+The original database name must contain 1–57 letters, digits or underscores.
 
 1. The instance must be in the `proto-api` dynamic group (`instance.id`), which allows the API's
    secrets. `solo` reads them without the executor token.

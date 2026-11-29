@@ -32,9 +32,11 @@ case "$role" in
   *) log "unknown role"; exit 2 ;;
 esac
 
-# Both API layouts share the database, dashboard and ChatGPT session identity.
+# Both API layouts share the Postgres volume, dashboard and ChatGPT session identity.
+# Paper uses its own logical database so testnet books and equity retain their provenance.
 service_role="$role"
 [ "$role" = solo ] && service_role=api
+solo_database_env=/run/proto/solo-database.env
 
 # Secrets come from the Vault into tmpfs; a missing one stops the deploy before anything restarts.
 if [ ! -s "$secrets" ] || $force; then
@@ -72,7 +74,22 @@ ensure_db() {
       docker.io/library/postgres:16 -c listen_addresses=127.0.0.1 -c port=5432 >/dev/null
   fi
   for _ in $(seq 30); do
-    podman exec "$name" pg_isready -q -h 127.0.0.1 -p 5432 -U "$user" && return 0
+    if podman exec "$name" pg_isready -q -h 127.0.0.1 -p 5432 -U "$user"; then
+      if [ "$role" = solo ]; then
+        # Keep the existing database intact. The suffix must fit Postgres's identifier limit.
+        [[ "$db" =~ ^[a-zA-Z0-9_]{1,57}$ ]] \
+          || { log "database name must contain 1-57 letters, digits or underscores for solo"; exit 1; }
+        local paper_db="${db}_paper"
+        podman exec -i "$name" psql -X -v ON_ERROR_STOP=1 -U "$user" -d "$db" \
+          -v "paper_db=$paper_db" >/dev/null <<'SQL'
+SELECT format('CREATE DATABASE %I', :'paper_db')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'paper_db') \gexec
+SQL
+        (umask 077 && printf 'DATABASE_URL=postgresql+asyncpg://%s:%s@127.0.0.1:5432/%s\n' \
+          "$user" "$password" "$paper_db" >"$solo_database_env")
+      fi
+      return 0
+    fi
     sleep 2
   done
   log "the database did not accept connections on 127.0.0.1:5432"
@@ -302,6 +319,7 @@ start() {  # start <image id>
       ensure_chatgpt_dir
       podman run -d --name proto-api --restart=always --network host --env-file "$secrets" \
         --label "proto.role=$role" \
+        --env-file "$solo_database_env" \
         -v "${chatgpt_dir}:/home/proto/.config/proto/chatgpt:Z" \
         ${mcp_extra[@]+"${mcp_extra[@]}"} \
         -e APP_ENV=production -e OMS_EXECUTION_BACKEND=paper \
@@ -346,7 +364,8 @@ for line in sys.stdin:
 }
 show_logs() {
   # Missing files are skipped: the MCP token exists only on an API that has one.
-  masked_logs "proto-${service_role}" "$secrets" "/run/proto/${service_role}-db.env" "$mcp_env"
+  masked_logs "proto-${service_role}" "$secrets" "/run/proto/${service_role}-db.env" \
+    "$solo_database_env" "$mcp_env"
 }
 
 healthy() {

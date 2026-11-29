@@ -855,3 +855,8 @@ podman() {
         if starts:
             backend = "paper" if role == "solo" else "executor"
             assert f"OMS_EXECUTION_BACKEND={backend}" in starts[0]
+            paper_env = f"--env-file {tmp_path}/run/solo-database.env"
+            assert (paper_env in starts[0]) is (role == "solo")
+        if role == "solo":
+            assert "-v paper_db=proto_paper" in calls.read_text()
+            assert (tmp_path / "run/solo-database.env").read_text().endswith("/proto_paper\n")
