@@ -1,34 +1,14 @@
 # Adapted from The Creation OS; see third_party/the_creation_os/UPSTREAM.md.
 from __future__ import annotations
 
-from enum import IntEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 
-class CostTier(IntEnum):
-    UNKNOWN = -1
-    FREE = 0
-    LOW = 1
-    PREMIUM = 2
-    FRONTIER = 3
-
-
-class ModelRequirements(BaseModel):
-    preferred_provider: str | None = None
-    fallback_providers: list[str] = Field(default_factory=list)
-    required_capabilities: set[str] = Field(default_factory=set)
-    max_cost_tier: CostTier | None = None
-    routing_strategy: Literal["ordered", "benchmark"] = "ordered"
-    requires_streaming: bool = False
-    max_output_tokens: int | None = Field(default=None, ge=1)
-
-
 class InferenceRequest(BaseModel):
     messages: list[dict[str, Any]] = Field(..., min_length=1)
     model: str | None = None
-    requirements: ModelRequirements = Field(default_factory=ModelRequirements)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -39,12 +19,6 @@ class InferenceResponse(BaseModel):
     finish_reason: str | None = None
     usage: dict[str, int] = Field(default_factory=dict)
     metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class ProviderHealth(BaseModel):
-    provider: str
-    available: bool
-    detail: str | None = None
 
 
 class InferenceError(RuntimeError):
@@ -68,9 +42,6 @@ class InferenceError(RuntimeError):
         self.upstream_param = upstream_param
         self.request_id = request_id
         self.upstream_body = upstream_body
-        # When every candidate failed, the error raised is the last one; this keeps the first
-        # (the configured provider's) failure, which is usually the one worth knowing.
-        self.first_failure: InferenceError | None = None
 
 
 class InferenceConfigurationError(InferenceError):

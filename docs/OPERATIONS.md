@@ -89,8 +89,7 @@ already exists". Não rode Alembic numa base de produção existente sem antes c
 4. Check `GET /v1/reconciliation` reports `consistent: true`, and with the executor
    `POST /v1/oms/reconcile` (operator token) reports no divergence.
 5. On the dashboard, every panel shows its provenance (live, paper, testnet, demo, stale or
-   unavailable). The floor has three views, "Realista", "Prédio" and "Controle"; the Controle totals
-   come from `GET /v1/floor/summary`.
+   unavailable). The Floor opens the Control Room, whose order totals come from `GET /v1/floor/summary`.
 
 Stop if any configuration points the executor at a non-testnet environment, enables withdrawals or
 raises a constitutional limit: none of those is supported (the executor refuses to start outside

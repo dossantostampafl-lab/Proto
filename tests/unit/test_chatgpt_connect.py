@@ -16,10 +16,10 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from services.chatgpt import chatgpt_connect
 from services.chatgpt.chatgpt_connect import (
     ISSUER,
-    _default_credentials_path,
     _granted_scopes,
     _inside_git_checkout,
     _load_or_create_host_id,
+    _profile_credentials_path,
     _validate_id_token,
 )
 
@@ -29,7 +29,7 @@ def test_default_chatgpt_credentials_path_stays_outside_checkout(
 ) -> None:
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
 
-    path = _default_credentials_path()
+    path = _profile_credentials_path()
 
     assert (
         path

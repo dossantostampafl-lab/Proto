@@ -116,7 +116,8 @@ services:
       - prometheus
     volumes:
       - proto_live_grafana:/var/lib/grafana
-      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infra/monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./infra/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
 
 volumes:

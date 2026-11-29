@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from test_xp_routing import XP_OFF, XP_ON, configure
 
 from apps.api.app import b3_quotes, main
+from apps.api.app.executor_quotes import ExecutorQuoteFeed
 from services.execution.venue import Quote
 
 
@@ -20,8 +21,8 @@ def _clean():
     b3_quotes.install(None)
 
 
-def feed_with(**quotes: Quote) -> b3_quotes.B3QuoteFeed:
-    feed = b3_quotes.B3QuoteFeed(fetch=None, symbols=list(quotes))
+def feed_with(**quotes: Quote) -> ExecutorQuoteFeed:
+    feed = ExecutorQuoteFeed(fetch=None, symbols=list(quotes), interval=2.0, name="b3")
     feed._quotes.update(quotes)
     b3_quotes.install(feed)
     return feed

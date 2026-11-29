@@ -1,12 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { get, WS_BASE } from "../api";
 import type { Shared } from "../main";
 import { Button, Panel, Tag } from "../ui";
 import { DeskBoundary, DeskDrawer, DeskFailed, UsStrip, useDeskSelection, useXpLane, XpStrip } from "./floorDesks";
-import { hms, TONE_LABEL } from "./floorModel";
-
-import { type FloorViewMode, useFloorViewMode } from "./floorViewPref";
-import { canRender3d, Fallback, type FloorAction, type FloorState, isHalted, type PromotionScope, Scene, STAGES, STATIONS, type StationId, TONE_COLOR, type WatchdogSummary } from "./floorScene";
+import { type FloorAction, type FloorState, hms, isHalted, type PromotionScope, STAGES, STATIONS, type StationId, TONE_COLOR, TONE_LABEL, type WatchdogSummary } from "./floorModel";
+import FloorControl from "./floorControl/FloorControl";
 
 function PromotionPath({ scopes }: { scopes: PromotionScope[] | undefined }) {
   if (!scopes) return <p className="empty">Promotion data unavailable.</p>;
@@ -85,26 +83,6 @@ function DeskCards({ latest, active, onSelect }: {
 
 const ACTIVE_MS = 7000;
 
-// The stylized building ("Prédio") is its own on-demand chunk, loaded only when that view is chosen.
-const FloorBuilding = lazy(() => import("./floorBuilding/FloorBuilding"));
-// The mission-control room ("Controle") is a third on-demand chunk, loaded only when chosen.
-const FloorControl = lazy(() => import("./floorControl/FloorControl"));
-
-/** "Realista | Prédio | Controle": which view of the same live floor is shown; the choice is remembered on this device. */
-function ViewToggle({ mode, choose }: { mode: FloorViewMode; choose: (m: FloorViewMode) => void }) {
-  return (
-    <div className="fl-toggle" role="group" aria-label="Vista do pregão">
-      <button type="button" aria-pressed={mode === "realistic"} onClick={() => choose("realistic")}>Realista</button>
-      <button type="button" aria-pressed={mode === "building"} onClick={() => choose("building")}>Prédio</button>
-      <button type="button" aria-pressed={mode === "control"} onClick={() => choose("control")}>Controle</button>
-    </div>
-  );
-}
-
-function BuildingUnavailable({ text }: { text: string }) {
-  return <div className="fl-scene fb-scene" role="status"><p className="fl-3d-loading">{text}</p></div>;
-}
-
 /** Bootstrap from /v1/floor/state, then stream /ws/floor; state is re-read every 5 s for accounts and controls. */
 function useFloor() {
   const [state, setState] = useState<FloorState | null>(null);
@@ -180,51 +158,27 @@ export function Floor({ market }: Shared) {
   const floor = useFloor();
   const { selected, select } = useDeskSelection();
   const xp = useXpLane();
-  const [viewMode, chooseView] = useFloorViewMode();
-  const [buildingFailed, setBuildingFailed] = useState(false);
   const closeDesk = useCallback(() => select(null), [select]);
-  const pan = useRef<HTMLDivElement>(null);
-  // On narrow screens the scene pans; start centred on the desks, not on the window wall.
-  useEffect(() => {
-    const el = pan.current;
-    if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, []);
   const { state } = floor;
   const killed = isHalted(state);
   const recent = [...floor.actions].reverse().slice(0, 30);
   return (
-    <div className={`floor-view${viewMode === "control" ? " floor-view-wide" : ""}`}>
+    <div className="floor-view">
       <XpStrip xp={xp} />
       <UsStrip xp={xp} />
       <Panel
         title="Trading floor"
         className="floor-stage"
         actions={<span className="floor-badges">
-          <ViewToggle mode={viewMode} choose={chooseView} />
           {state ? <Tag source={state.data_mode === "TESTNET" ? "testnet" : "paper"} /> : <span className="floor-stale">mode unavailable</span>}
           <span className={floor.connected ? "floor-live" : "floor-stale"}>{floor.connected ? "agent stream connected" : "agent stream reconnecting"}</span>
           <span className={market.connected ? "floor-live" : "floor-stale"}>{market.connected ? "market stream connected" : "market stream offline · REST polling"}</span>
           {!floor.stateFresh && <span className="floor-stale">floor state {state == null ? "unavailable" : "last known"}</span>}
         </span>}
       >
-        {viewMode === "control" ? (
-          (
-            <Fallback onError={() => setBuildingFailed(true)}>
-              <Suspense fallback={<BuildingUnavailable text="Carregando sala de controle…" />}>
-                <FloorControl market={market} state={state} stateFresh={floor.stateFresh} actions={floor.actions} latest={floor.latest} active={floor.active} xp={xp.lane} />
-              </Suspense>
-            </Fallback>
-          )
-        ) : viewMode === "building" ? (
-          buildingFailed || !canRender3d() ? <BuildingUnavailable text="Prédio indisponível: este dispositivo não roda WebGL. Use a vista Realista." /> : (
-            <Fallback onError={() => setBuildingFailed(true)}>
-              <Suspense fallback={<BuildingUnavailable text="Carregando prédio…" />}>
-                <FloorBuilding market={market} state={state} stateFresh={floor.stateFresh} actions={floor.actions} latest={floor.latest} active={floor.active} xp={xp.lane} us={xp.us} />
-              </Suspense>
-            </Fallback>
-          )
-        ) : <div className="fl-pan" ref={pan}><Scene market={market} state={state} stateFresh={floor.stateFresh} actions={floor.actions} latest={floor.latest} active={floor.active} xp={xp.lane.state} onSelect={select} selected={selected} /></div>}
-        <p className="fl-hint">Tap or click a desk to open it: live data, its recent actions and, with the operator token, its actions. Drag to orbit the room; the desk cards below open the same desks from the keyboard.</p>
+        <DeskBoundary fallback={<p className="fl-fail" role="alert">Sala de controle indisponível.</p>}>
+          <FloorControl market={market} state={state} stateFresh={floor.stateFresh} actions={floor.actions} latest={floor.latest} active={floor.active} xp={xp.lane} ledgerFeed={xp.ledger} />
+        </DeskBoundary>
         <DeskCards latest={floor.latest} active={floor.active} onSelect={select} />
       </Panel>
 

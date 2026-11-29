@@ -28,6 +28,7 @@ from apps.api.app import (
     us_quotes,
 )
 from apps.api.app import settings as settings_module
+from apps.api.app.executor_quotes import ExecutorQuoteFeed
 from apps.api.app.settings import Settings
 from services.agents.roster import INITIAL_SLOTS, US_SLOTS, AgentRoster
 from services.execution import OrderType, TimeInForce, TradeIntent, VenueId
@@ -187,7 +188,7 @@ async def test_reconcile_and_ledger_report_alpaca_on_its_own(monkeypatch) -> Non
 
 async def test_a_us_quote_comes_from_the_feed_with_alpacas_timestamp(monkeypatch) -> None:
     assert market_quotes.live_quote(SPY, market_source="BINANCE") is None
-    feed = b3_quotes.B3QuoteFeed(fetch=None, symbols=["SPY"], name="us")
+    feed = ExecutorQuoteFeed(fetch=None, symbols=["SPY"], interval=5.0, name="us")
     at = datetime.now(UTC) - timedelta(seconds=1)
     feed._quotes["SPY"] = Quote(bid=Decimal("499.98"), ask=Decimal("500"), observed_at=at)
     us_quotes.install(feed)
@@ -298,12 +299,14 @@ async def test_us_quotes_keep_flowing_when_the_executor_lacks_a_catalog_symbol(m
     assert symbols == ["AAPL", "QQQ", "SPY"]
 
     # Before: the whole read fails, SPY and QQQ included.
-    plain = b3_quotes.B3QuoteFeed(client.quotes, symbols, name="us")
+    plain = ExecutorQuoteFeed(client.quotes, symbols, interval=5.0, name="us")
     with pytest.raises(ExecutorRefused):
         await plain.refresh()
     assert plain.quote("SPY") is None
 
-    feed = b3_quotes.B3QuoteFeed(us_quotes.skipping_unconfigured(client.quotes), symbols, name="us")
+    feed = ExecutorQuoteFeed(
+        us_quotes.skipping_unconfigured(client.quotes), symbols, interval=5.0, name="us"
+    )
     us_quotes.install(feed)
     await feed.refresh()
     assert feed.quote("SPY") is not None and feed.quote("QQQ") is not None

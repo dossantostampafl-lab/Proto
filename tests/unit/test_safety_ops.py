@@ -142,8 +142,9 @@ def test_the_safety_dashboard_reads_only_exported_metrics(scoped) -> None:
     assert dashboard["editable"] is False  # read-only: no buttons, no writes
 
     compose = yaml.safe_load(Path("docker-compose.yml").read_text())["services"]["grafana"]
+    provisioning = "./infra/monitoring/grafana"
     assert (
-        "./infra/monitoring/grafana/provisioning-trading:/etc/grafana/provisioning:ro"
+        f"{provisioning}/provisioning-trading/dashboards:/etc/grafana/provisioning/dashboards:ro"
         in compose["volumes"]
     )
     providers = yaml.safe_load(
@@ -153,8 +154,14 @@ def test_the_safety_dashboard_reads_only_exported_metrics(scoped) -> None:
     assert paths == {"/var/lib/grafana/dashboards", "/var/lib/grafana/dashboards-trading"}
     mounts = {v.split(":")[1] for v in compose["volumes"]}
     assert paths <= mounts
-    # The read-only live stack keeps its own provisioning and never sees the trading dashboard.
+    # Both stacks use the same datasource; only the trading stack mounts the trading dashboard.
     live = yaml.safe_load(Path("docker-compose.live.yml").read_text())["services"]["grafana"]
+    datasource = f"{provisioning}/provisioning/datasources:/etc/grafana/provisioning/datasources:ro"
+    assert datasource in compose["volumes"] and datasource in live["volumes"]
+    assert (
+        f"{provisioning}/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro"
+        in live["volumes"]
+    )
     assert not any("trading" in v for v in live["volumes"])
 
 
