@@ -50,6 +50,8 @@ running="$(podman container inspect --format '{{.State.Running}}' "proto-${servi
 current_role="$role"
 if [ "$service_role" = api ]; then
   current_role="$(podman container inspect --format '{{index .Config.Labels "proto.role"}}' proto-api 2>/dev/null || true)"
+  # Released API containers predate the role label. Their database and OAuth issuer are api's.
+  case "$current_role" in api | solo) ;; *) current_role=api ;; esac
 fi
 revision() { podman image inspect --format '{{index .Labels "org.opencontainers.image.revision"}}' "$1"; }
 

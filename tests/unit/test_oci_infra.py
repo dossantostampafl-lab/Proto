@@ -835,7 +835,18 @@ podman() {
     script = tmp_path / "deploy.sh"
     script.write_text(fake + "\n" + deploy)
     calls = tmp_path / "calls"
-    for role, restart in (("api", True), ("solo", True), ("solo", False), ("api", True)):
+    for index, (role, restart, revoke) in enumerate(
+        (
+            ("api", True, False),
+            ("solo", True, True),
+            ("solo", False, False),
+            ("api", True, True),
+            ("api", False, False),
+        )
+    ):
+        if index == 4:
+            # A released API without proto.role keeps its OAuth sessions on normal updates.
+            (tmp_path / "containers/proto-api").write_text("")
         calls.write_text("")
         (tmp_path / "etc/role").write_text(role)
         subprocess.run(
@@ -848,17 +859,15 @@ podman() {
         commands = calls.read_text().splitlines()
         starts = [line for line in commands if line.startswith("run -d --name proto-api ")]
         assert bool(starts) is restart
-        revocations = [
-            line for line in commands if line.endswith((" -d proto", " -d proto_paper"))
-        ]
-        assert bool(revocations) is restart
+        revocations = [line for line in commands if line.endswith((" -d proto", " -d proto_paper"))]
+        assert bool(revocations) is revoke
         if revocations:
             destination = "proto_paper" if role == "solo" else "proto"
             assert revocations == [
                 f"exec -i proto-api-db psql -X -v ON_ERROR_STOP=1 -U user -d {destination}"
             ]
             assert commands.index(revocations[0]) > commands.index("rm -f proto-api")
-        assert (tmp_path / "containers/proto-api").read_text() == role
+        assert (tmp_path / "containers/proto-api").read_text() == ("" if index == 4 else role)
         assert (tmp_path / "containers/proto-solo-watchdog").exists() is (role == "solo")
         assert "proto-solo-db" not in calls.read_text()
         assert volume.read_text() == "existing-risk-controls"
