@@ -165,6 +165,27 @@ def test_the_safety_dashboard_reads_only_exported_metrics(scoped) -> None:
     assert not any("trading" in v for v in live["volumes"])
 
 
+def test_small_compose_keeps_auxiliary_services_optional() -> None:
+    services = yaml.safe_load(Path("docker-compose.yml").read_text())["services"]
+    assert {name for name, config in services.items() if not config.get("profiles")} == {
+        "api",
+        "postgres",
+    }
+    assert services["api"]["build"] == {
+        "context": ".",
+        "dockerfile": "Dockerfile",
+        "target": "application",
+    }
+    assert services["api"]["environment"]["EVENT_BUS_BACKEND"] == "${EVENT_BUS_BACKEND:-memory}"
+    assert services["api"]["environment"]["OMS_EXECUTION_BACKEND"] == "paper"
+    assert services["api"]["environment"]["CONTROL_PERSISTENCE_ENABLED"] == "true"
+    assert "LIVE_PERSISTENCE_ENABLED" not in services["api"]["environment"]
+    assert services["api"]["depends_on"]["redis"]["required"] is False
+    assert services["web"]["profiles"] == ["dev"]
+    assert services["redis"]["profiles"] == ["redis"]
+    assert services["grafana"]["profiles"] == services["prometheus"]["profiles"] == ["monitoring"]
+
+
 def test_prometheus_and_compose_wire_the_safety_job_and_the_watchdog() -> None:
     prometheus = yaml.safe_load(Path("infra/monitoring/prometheus-trading.yml").read_text())
     assert "/etc/prometheus/safety-alerts.yml" in prometheus["rule_files"]

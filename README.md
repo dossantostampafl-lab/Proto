@@ -28,6 +28,11 @@ npm run dev
 
 Open `http://localhost:5173`. The API is available at `http://localhost:8000`.
 
+For the small local Docker layout, run `docker compose up --build -d` and open
+`http://localhost:8000`. The API serves the built dashboard and uses PostgreSQL for persistence.
+The event bus runs in memory. Optional Compose profiles are `watchdog` (requires its token),
+`dev` (Vite), `monitoring` (Prometheus and Grafana), and `redis` (set `EVENT_BUS_BACKEND=redis`).
+
 ## What is included
 
 - probability, calibration, Hawkes, feature, sizing, Greeks, markout and P&L research primitives;
