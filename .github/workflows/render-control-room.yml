@@ -1,4 +1,4 @@
-name: Render Control Room
+name: Render Control Room Robot
 
 # Renders on demand and uploads the artwork for review. It never commits: a commit pushed with
 # GITHUB_TOKEN triggers no workflows, so the PR head would carry no CI. Commit the reviewed
@@ -22,13 +22,10 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install renderer
-        run: python -m pip install 'bpy==5.2.3' pillow numpy
-      - name: Render native wide and portrait scenes plus robot animation
+        run: python -m pip install 'bpy==5.2.3' pillow
+      - name: Render the robot sprite
         run: python tools/render_control_room/render.py --samples 64
-      - name: Check the assets the Controle view uses
-        # The view draws over the approved photo (room-photo.webp, committed, not rendered) and
-        # animates the rendered robot; room.webp, room-portrait.webp and anchors.json are no longer
-        # used (PR #338), so they are not checked.
+      - name: Check the approved photo and generated sprite
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -71,4 +68,4 @@ jobs:
         with:
           name: control-room-artwork
           path: |
-            apps/web/public/floorcontrol/*.webp
+            apps/web/public/floorcontrol/robot.webp
