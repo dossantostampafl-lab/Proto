@@ -172,6 +172,7 @@ def test_small_compose_keeps_auxiliary_services_optional() -> None:
     assert services["api"]["environment"]["EVENT_BUS_BACKEND"] == "${EVENT_BUS_BACKEND:-memory}"
     assert services["api"]["environment"]["OMS_EXECUTION_BACKEND"] == "paper"
     assert services["api"]["environment"]["CONTROL_PERSISTENCE_ENABLED"] == "true"
+    assert "LIVE_PERSISTENCE_ENABLED" not in services["api"]["environment"]
     assert services["api"]["depends_on"]["redis"]["required"] is False
     assert services["web"]["profiles"] == ["dev"]
     assert services["redis"]["profiles"] == ["redis"]
