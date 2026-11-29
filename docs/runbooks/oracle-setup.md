@@ -48,8 +48,9 @@ The paper environment uses a separate logical database, `<original_database>_pap
 volume. Each environment retains its own agent books, equity checkpoints, orders and risk
 controls. The original testnet database remains available when returning to `api`.
 The original database name must contain 1–57 letters, digits or underscores.
-Changing layouts clears saved MCP OAuth authorizations in the destination database. Reconnect
-ChatGPT connectors after each layout change.
+Changing layouts clears saved MCP OAuth authorizations in the destination database. Recreating a
+missing API container also clears them because its previous layout is unknown. Reconnect ChatGPT
+connectors after either operation.
 
 1. The instance must be in the `proto-api` dynamic group (`instance.id`), which allows the API's
    secrets. `solo` reads them without the executor token.

@@ -805,8 +805,13 @@ install() { :; }
 podman() {
   printf '%s\n' "$*" >>"$SIM/calls"
   case "$1 $2" in
-    "pull -q" | "image prune" | "exec "* | "logs "*) return 0 ;;
-    "image inspect") echo same-image ;;
+    "pull -q" | "image prune" | "logs "*) return 0 ;;
+    "exec -i")
+      if [ "$*" = "exec -i proto-api-db psql -X -v ON_ERROR_STOP=1 -U user -d proto" ]; then
+        [ "${SIM_FAIL_REVOKE:-0}" = 0 ] || return 1
+      fi ;;
+    "exec "*) return 0 ;;
+    "image inspect") echo "${SIM_IMAGE:-same-image}" ;;
     "container inspect")
       local name="${@: -1}"
       [ -f "$SIM/containers/$name" ] || return 1
@@ -837,21 +842,35 @@ podman() {
     calls = tmp_path / "calls"
     for index, (role, restart, revoke) in enumerate(
         (
-            ("api", True, False),
+            ("api", True, True),
             ("solo", True, True),
             ("solo", False, False),
             ("api", True, True),
-            ("api", False, False),
+            ("api", True, False),
         )
     ):
         if index == 4:
             # A released API without proto.role keeps its OAuth sessions on normal updates.
             (tmp_path / "containers/proto-api").write_text("")
-        calls.write_text("")
         (tmp_path / "etc/role").write_text(role)
+        env = {**os.environ, "SIM": str(tmp_path)}
+        if index == 3:
+            calls.write_text("")
+            failed = subprocess.run(
+                ["bash", str(script)],
+                env={**env, "SIM_FAIL_REVOKE": "1"},
+                capture_output=True,
+                text=True,
+            )
+            assert failed.returncode != 0
+            assert "rm -f proto-api\n" not in calls.read_text()
+            assert (tmp_path / "containers/proto-api").read_text() == "solo"
+        if index == 4:
+            env["SIM_IMAGE"] = "updated-image"
+        calls.write_text("")
         subprocess.run(
             ["bash", str(script)],
-            env={**os.environ, "SIM": str(tmp_path)},
+            env=env,
             capture_output=True,
             text=True,
             check=True,
@@ -866,8 +885,8 @@ podman() {
             assert revocations == [
                 f"exec -i proto-api-db psql -X -v ON_ERROR_STOP=1 -U user -d {destination}"
             ]
-            assert commands.index(revocations[0]) > commands.index("rm -f proto-api")
-        assert (tmp_path / "containers/proto-api").read_text() == ("" if index == 4 else role)
+            assert commands.index(revocations[0]) < commands.index("rm -f proto-api")
+        assert (tmp_path / "containers/proto-api").read_text() == role
         assert (tmp_path / "containers/proto-solo-watchdog").exists() is (role == "solo")
         assert "proto-solo-db" not in calls.read_text()
         assert volume.read_text() == "existing-risk-controls"

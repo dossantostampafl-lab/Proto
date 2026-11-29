@@ -51,7 +51,11 @@ current_role="$role"
 if [ "$service_role" = api ]; then
   current_role="$(podman container inspect --format '{{index .Config.Labels "proto.role"}}' proto-api 2>/dev/null || true)"
   # Released API containers predate the role label. Their database and OAuth issuer are api's.
-  case "$current_role" in api | solo) ;; *) current_role=api ;; esac
+  case "$current_role" in
+    api | solo) ;;
+    '' | '<no value>') if [ -n "$current" ]; then current_role=api; fi ;;
+    *) current_role= ;;
+  esac
 fi
 revision() { podman image inspect --format '{{index .Labels "org.opencontainers.image.revision"}}' "$1"; }
 
@@ -286,18 +290,6 @@ chatgpt_mounted() {  # the running API container has the ChatGPT session directo
 start() {  # start <image id>
   local image="$1"
   podman rm -f "proto-${service_role}" >/dev/null 2>&1 || true
-  if [ "$service_role" = api ] && [ "$current_role" != "$role" ]; then
-    # Both layouts use the same OAuth issuer. Revoke the destination's old grants after the
-    # previous API has stopped, so it cannot persist them again during the transition.
-    podman exec -i proto-api-db psql -X -v ON_ERROR_STOP=1 \
-      -U "$application_db_user" -d "$application_db" >/dev/null <<'SQL'
-DO $$ BEGIN
-  IF to_regclass('public.control_state') IS NOT NULL THEN
-    DELETE FROM public.control_state WHERE state_key = 'mcp_oauth';
-  END IF;
-END $$;
-SQL
-  fi
   if [ "$role" = api ]; then
     podman rm -f proto-solo-watchdog >/dev/null 2>&1 || true
   fi
@@ -438,6 +430,20 @@ if [ "$new" = "$current" ] && [ "$running" = true ] && [ "$current_role" = "$rol
   ensure_solo_watchdog "$new"
   prune_images
   exit 0
+fi
+
+if [ "$service_role" = api ] && [ "$current_role" != "$role" ]; then
+  # Both layouts share an OAuth issuer and use separate databases. Clear stale destination
+  # grants before stopping the current API, which only writes to its own database. If the
+  # container is missing, its previous role is unknown, so require fresh authorization too.
+  podman exec -i proto-api-db psql -X -v ON_ERROR_STOP=1 \
+    -U "$application_db_user" -d "$application_db" >/dev/null <<'SQL'
+DO $$ BEGIN
+  IF to_regclass('public.control_state') IS NOT NULL THEN
+    DELETE FROM public.control_state WHERE state_key = 'mcp_oauth';
+  END IF;
+END $$;
+SQL
 fi
 
 log "starting revision $(revision "$new")"
