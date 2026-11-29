@@ -50,7 +50,11 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY alembic.ini ./
 COPY migrations ./migrations
-COPY apps ./apps
+COPY apps/api ./apps/api
+COPY apps/executor ./apps/executor
+COPY apps/mt5_bridge ./apps/mt5_bridge
+COPY apps/research_worker ./apps/research_worker
+COPY apps/watchdog ./apps/watchdog
 COPY services ./services
 COPY --from=web-build /web/dist ./apps/web/dist
 
