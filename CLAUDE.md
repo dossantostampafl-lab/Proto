@@ -43,7 +43,7 @@ OMS ─> paper venue | isolated executor (Binance testnet) ─> ledger ─> reco
 | `apps/api/app/` | FastAPI app (`main:app`). Phase surfaces: `signal_surface`, `agent_surface`, `risk_surface`, `oms_surface`, `floor_surface`, `executor_client`; `finrobot_surface` and the read-only ChatGPT MCP server `mcp_surface` (`docs/finrobots/chatgpt-mcp.md`) |
 | `apps/executor/` | Isolated executor (testnet only): OMS + ledger + one venue adapter (Binance testnet, XP demo or Alpaca paper) behind a private bearer-token API |
 | `apps/mt5_bridge/` | XP/B3 MT5 bridge (Windows, demo account only), reached only by the XP executor |
-| `apps/web/` | React + Vite dashboard. `src/views/Floor.tsx` + `floorScene.tsx` is the live trading floor |
+| `apps/web/` | React + Vite dashboard. `src/views/Floor.tsx` opens the Control Room in `src/views/floorControl/` |
 | `services/execution/` | Contracts (intents, permits, reports, ledger entries), constitution, paper venue |
 | `services/agents/` | Fusion, sizing, shrink-only reviewer, trader-agent roster (`roster.py`, `docs/agents/roster.md`) |
 | `services/risk/` | Risk Engine, governor (kill switches, lockdowns), permits |
@@ -78,18 +78,10 @@ uvicorn apps.executor.main:app --port 8100   # executor (needs EXECUTOR_* and PR
   formatted. Format only the files you touch.
 - **Contract check.** `apps/web/scripts/contract-check.mjs` enforces the provenance and boundary
   labels and forbids real-money wording in the UI. Keep it passing.
-- **Bundle budget.** At most 450 KB per JS file and 700 KB loaded up front (the fallback floor photo
-  included). The live 3D floor loads on demand, never preloaded: JS chunks `Floor3DThree-*` (three.js,
-  ≤ 600 KB), `Floor3D-*` and `Floor3DAssets-*` (≤ 120 KB each, ≤ 800 KB together), plus its CC0 people
-  and textures in `public/floor3d/` (≤ 3 MB, ≤ 1 MB per file; sources and licences in its `ASSETS.md`).
-  The stylized building view ("Realista | Prédio" toggle, `src/views/floorBuilding/`) is its own
-  on-demand chunk `FloorBuilding-*` (≤ 150 KB, reuses `Floor3DThree-*`), loaded only when selected.
-  The mission-control room ("Controle", `src/views/floorControl/`) is a third view in its own chunk
-  `FloorControl-*` (≤ 120 KB, no WebGL): the approved mockup picture `public/floorcontrol/room-photo.webp`
-  (≤ 700 KB per file, ≤ 1.4 MB together, never preloaded) with live panels and agent tags drawn exactly
-  over its sample ones, at its own pixel coordinates; its totals come from `GET /v1/floor/summary`.
-  `localStorage` is allowed only in `src/views/floorViewPref.ts`, for that view choice, and in
-  `src/operatorTokenStore.ts`, for the operator token remembered on the operator's own device.
+- **Bundle budget.** At most 450 KiB per JS file and 700 KiB for the core dashboard. The Control
+  Room is the only Floor visualization and uses a picture with live React overlays. Its assets in
+  `public/floorcontrol/` are limited to 700 KiB per file and 1.4 MiB together. The order totals come
+  from `GET /v1/floor/summary`. Only `src/operatorTokenStore.ts` may use `localStorage`.
 
 ## PRAGMA-CORE 2.0
 

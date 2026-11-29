@@ -4,8 +4,15 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - apps/web/src/views/Floor.tsx
+      - apps/web/src/views/floor*.tsx
+      - apps/web/src/views/floorModel.ts
       - apps/web/src/views/floorControl/**
+      - apps/web/src/views/deskData.ts
       - apps/web/src/styles.css
+      - apps/web/public/floorcontrol/**
+      - apps/web/package*.json
+      - apps/web/scripts/**
       - scripts/check_control_browser.py
       - .github/workflows/control-browser.yml
 

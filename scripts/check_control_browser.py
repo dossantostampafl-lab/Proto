@@ -3,6 +3,7 @@
 Requires the built dashboard and development Playwright browser dependencies.
 Does not seed synthetic positions or replace the API with fabricated trading data.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -28,6 +29,7 @@ def serve(port: int) -> None:
             OPERATOR_API_TOKEN="fixture-operator",
         )
         from apps.api.app.main import app
+
         uvicorn.run(app, host="127.0.0.1", port=port, proxy_headers=False, log_level="warning")
 
 
@@ -35,7 +37,6 @@ async def exercise(port: int, output: Path) -> None:
     import httpx
     from playwright.async_api import async_playwright, expect
 
-    output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryFile() as log:
         server = await asyncio.create_subprocess_exec(
             sys.executable, SCRIPT_PATH, "--serve", str(port), stdout=log, stderr=log
@@ -56,17 +57,16 @@ async def exercise(port: int, output: Path) -> None:
                     raise RuntimeError("Control Room fixture server did not become ready")
 
             async with async_playwright() as playwright:
-                browser = await playwright.chromium.launch(
-                    headless=True, args=["--no-sandbox"]
-                )
+                browser = await playwright.chromium.launch(headless=True, args=["--no-sandbox"])
                 for width, height, name in (
                     (1440, 900, "desktop"),
                     (390, 844, "mobile"),
                 ):
                     page = await browser.new_page(viewport={"width": width, "height": height})
                     errors: list[str] = []
-                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.on("pageerror", lambda error, errors=errors: errors.append(str(error)))
                     await page.add_init_script("""
+                        localStorage.setItem("proto.floor.view", "building");
                         const original = HTMLCanvasElement.prototype.getContext;
                         HTMLCanvasElement.prototype.getContext = function(type, ...args) {
                           if (String(type).startsWith('webgl')) return null;
@@ -74,9 +74,9 @@ async def exercise(port: int, output: Path) -> None:
                         };
                     """)
                     await page.goto(url, wait_until="domcontentloaded")
-                    await page.get_by_role("button", name="Controle", exact=True).click()
                     room = page.locator(".fc-scene")
                     await expect(room).to_be_visible(timeout=15000)
+                    await expect(page.get_by_role("group", name="Vista do pregão")).to_have_count(0)
                     await expect(room.locator(".fc-room")).to_be_visible(timeout=15000)
                     await expect(room.locator(".fc-roster")).to_be_visible()
                     await expect(room.locator(".fc-queue")).to_be_visible()
@@ -86,8 +86,14 @@ async def exercise(port: int, output: Path) -> None:
                     await expect(room.locator(".fc-agent-detail")).to_be_visible()
                     await room.get_by_role("button", name="Fechar detalhes do agente").click()
                     await expect(room.locator(".fc-agent-detail")).to_have_count(0)
-                    await expect(room.locator(".fc-head li").nth(1)).to_contain_text(
-                        "SUMMARY", timeout=15000
+                    desk = page.get_by_role("button", name="Open the Risk Engine desk", exact=False)
+                    await desk.press("Enter")
+                    await expect(page.get_by_role("dialog")).to_be_visible()
+                    await page.keyboard.press("Escape")
+                    await expect(page.get_by_role("dialog")).to_have_count(0)
+                    await expect(desk).to_be_focused()
+                    await expect(room.get_by_text("SUMMARY LIVE", exact=True)).to_be_visible(
+                        timeout=15000
                     )
                     assert await room.locator(".fc-room").evaluate(
                         "(el) => el.complete && el.naturalWidth > 0"
@@ -96,7 +102,10 @@ async def exercise(port: int, output: Path) -> None:
                         "document.documentElement.scrollWidth <= window.innerWidth"
                     ), "unwanted horizontal scroll"
                     if width == 390:
-                        for panel, label in ((".fc-sources", "Fontes"), (".fc-activity", "Atividade")):
+                        for panel, label in (
+                            (".fc-sources", "Fontes"),
+                            (".fc-activity", "Atividade"),
+                        ):
                             toggle = room.get_by_role("button", name=label, exact=True)
                             await toggle.click()
                             await expect(room.locator(panel)).to_be_visible()
@@ -107,10 +116,16 @@ async def exercise(port: int, output: Path) -> None:
                     hidden = await room.evaluate(
                         """(scene) => {
                           const boxes = sel => [...scene.querySelectorAll(sel)]
-                            .map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
-                          const panels = boxes('.fc-head, .fc-kpis > div, .fc-sources, .fc-roster, .fc-activity, .fc-queue');
-                          const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-                          return boxes('.fc-tag').filter(tag => panels.some(p => hit(tag, p))).length;
+                            .map(el => el.getBoundingClientRect())
+                            .filter(r => r.width > 0 && r.height > 0);
+                          const panels = boxes(
+                            '.fc-head, .fc-kpis > div, .fc-sources, .fc-roster, '
+                            + '.fc-activity, .fc-queue'
+                          );
+                          const hit = (a, b) => a.left < b.right && b.left < a.right
+                            && a.top < b.bottom && b.top < a.bottom;
+                          return boxes('.fc-tag').filter(tag => panels.some(p => hit(tag, p)))
+                            .length;
                         }"""
                     )
                     assert hidden == 0, f"{hidden} agent tag(s) under a panel at {name}"
@@ -118,6 +133,16 @@ async def exercise(port: int, output: Path) -> None:
                         path=str(output / f"control-{name}.png"),
                         full_page=True,
                     )
+                    if width == 1440:
+                        await page.route(
+                            "**/floorcontrol/room-photo.webp", lambda route: route.abort()
+                        )
+                        await page.reload(wait_until="domcontentloaded")
+                        await expect(room.get_by_role("alert")).to_have_text(
+                            "Imagem da sala indisponível."
+                        )
+                        await expect(room.get_by_text("SUMMARY LIVE", exact=True)).to_be_visible()
+                        await expect(desk).to_be_visible()
                     assert not errors, errors
                     await page.close()
                 await browser.close()
@@ -135,5 +160,6 @@ if __name__ == "__main__":
     if arguments.serve:
         serve(arguments.serve)
     else:
+        arguments.output.mkdir(parents=True, exist_ok=True)
         asyncio.run(exercise(arguments.port, arguments.output))
         print("PASS: prerendered Control Room without WebGL, desktop and mobile")

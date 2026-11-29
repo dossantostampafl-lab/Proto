@@ -1,90 +1,23 @@
-# Trading floor view (Phase 7 preview)
+# Trading floor and control room
 
-The dashboard opens on **Floor**: a live 3D trading room (three.js), loaded on demand only on this
-view. While its chunks and assets load the floor shows a neutral **Carregando pregão 3D… NN%**
-state with a progress bar, never another scene, so nothing swaps in after load. If the assets
-cannot be downloaded the floor says so in place, with **Try again**.
+The dashboard opens on **Floor**, with the **Controle** room as its single visualization. The
+approved room image is covered by API-backed panels and agent tags. On phones, the picture
+and the panels are stacked, with separate toggles for Fontes and Atividade. Motion pauses while
+the room is off-screen or the tab is hidden, and respects the system's reduced-motion setting.
 
-- **Room.** Physically based materials with CC0 textures (wood floor, wood-veneer desks, fabric
-  chairs, brushed metal, concrete walls; sources in `apps/web/public/floor3d/ASSETS.md`), ACES
-  tone mapping, an image-based fill from a room environment, one warm key light with soft shadow
-  maps, a ceiling with light panels and reflective glass walls. The camera stands at eye height
-  (about 1.6 m) with a ~33 mm lens.
-- **Desks.** Seven pipeline desks stand on an arc in chain order (TradingView, Fusion, AI Reviewer,
-  Risk Engine, OMS / Executor, Reconciliation, and the XP / B3 lane desk) facing a curved video wall
-  with an LED ticker; each has a hanging sign with its name and tone. In front, a bench of six seats
-  holds the roster's trader agents.
-- **People.** Rigged CC0 characters (Quaternius Universal Base Characters) animated with the
-  Universal Animation Library: walk, sit down, sit idle, sit and gesture while working, stand. They
-  are dressed in the shader (shirt, trousers, shoes), with varied hair, skin and clothes.
-- **Screens.** The wall, each desk's monitors and the signs are live canvas textures fed by
-  `/v1/floor/state`, `/ws/floor` and the public market stream. A desk's main monitor shows its latest
-  headline and tone in words; the second its journal. The XP / B3 desk shows the lane state
-  (`NOT CONFIGURED`, `UNAVAILABLE`, `LIVE`, `HALTED`) and no number.
-- **Operators walk.** When a fresh event arrives over a connected `/ws/floor`, the operator of the
-  desk before it in the chain stands up, walks to that desk and back. History (the first read, or
-  anything that did not arrive fresh on the stream) never makes anyone move. Between events three
-  floor staff walk from desk to desk; they are decoration and say nothing about data.
-- **Trader agents.** Each ACTIVE agent of `GET /v1/agents/roster` sits at the bench with a name tag:
-  its code and equity in BRL as the API valued it (`AG-0007-ORION · R$198,40`, or `R$ —` when the
-  book could not be valued), and `VIRTUAL TESTNET CAPITAL` (or `PAPER`). A fresh `AGENT_ELIMINATED`
-  event (or the agent leaving the roster) makes that person stand up and walk out of the room; its
-  replacement walks in when the roster lists it. If the roster cannot be read, no agent and no tag is
-  shown and the badge says `AGENT ROSTER UNAVAILABLE`. Tapping the bench opens the Fusion desk.
-- **Lights.** A desk's beacon and floor glow take the tone of its last action; an `alert` is a
-  pulsing red light on that desk.
-- **Labels.** Badges over the canvas say the data mode (`PAPER / SIM`, `TESTNET · NO REAL MONEY` or
-  `MODE UNAVAILABLE`), whether the floor state is live, stale or unavailable, whether the market
-  stream is live or last known, and the roster state.
-- **Camera.** It drifts slowly; drag to orbit (vertical drag raises or lowers the eye), pinch (or
-  ctrl + wheel) to zoom, tap a desk to open its drawer (the XP / B3 desk opens the OMS drawer).
-- **Tablets.** Pixel ratio capped at 1.5, a 1024 px shadow map on touch devices (2048 px
-  otherwise), about 30 fps on touch, the loop paused while the tab is hidden or the floor is
-  off-screen, every GPU resource disposed on unmount. With reduced motion the camera stays put and
-  people are placed at their destination instead of walking.
-- **CSP.** Assets are plain `.gltf` + `.bin` + `.webp` files under `/floor3d/`: no WebAssembly
-  decoder and no `blob:` URLs, so the API's Content-Security-Policy holds unchanged.
+## Dashboard data
 
-If WebGL2 or OffscreenCanvas is unavailable (probed before anything is drawn), the GPU context is
-lost or the 3D chunk fails to load, the photo room is shown instead: a photograph with every screen
-blank (`apps/web/src/assets/floor-room.webp`) with the same live screens drawn over it. If the photo
-cannot load either, a vector drawing of the room (`floorSceneVector.tsx`) is shown. Nothing
-operational is baked into any picture; the contract check enforces it.
+- `GET /v1/floor/summary` counts journaled orders and signals. If the journal window is full, the
+  total is marked as a lower bound.
+- `GET /v1/agents/roster` provides the virtual-capital roster. Selecting an agent opens its book
+  and conversation panel.
+- `GET /v1/oms/ledger` provides the venue strips and the equity inputs for the daily-loss indicator.
+- `GET /v1/floor/state` refreshes operational state every five seconds. `/ws/floor` streams recent
+  actions to the room and the Agent feed.
 
-Each step of the authority chain has a desk and an agent:
-
-TradingView → Fusion → AI Reviewer → Risk Engine → OMS / Executor → Reconciliation
-
-## Live data
-
-- **`/ws/floor`.** Every operational-journal event is pushed here as soon as it is recorded. A
-  `TRADINGVIEW_SIGNAL_ACCEPTED`, `AGENT_DECISION`, `RISK_*`, `ORDER_*` or
-  `RECONCILIATION_DIVERGENCE` event becomes a *floor action* for its station:
-  - **What an action carries:** a tone (`ok`, `warn`, `alert`, `working`), a short headline and the
-    symbol.
-  - **What it never carries:** permit signatures, prompts or credentials.
-  - **On screen:** the agent at that desk types, its monitors flicker and the flow beam into the
-    desk lights up for a few seconds.
-- **`/v1/floor/state`.** Bootstraps the view and is re-read every 5 seconds. It returns the recent
-  actions, the latest action of each station, the controls (kill switches, lockdown, journal
-  integrity), the accounts per quote currency and the pipeline configuration.
-- **Data mode.** The data mode is always visible: `PAPER / SIM`, or `TESTNET · NO REAL MONEY` when
-  `OMS_EXECUTION_BACKEND=executor`.
-
-## Wall screen
-
-The wall screen shows:
-
-- live public mids for BTC, ETH and SOL;
-- the USDT account's equity;
-- the daily result against the 1% limit;
-- the drawdown against the 5% limit;
-- an **Últimas ações** strip with the latest agent actions.
-
-In the photo room each desk has three monitors: two live public mids and the desk's own journal
-events. In the 3D room each desk has a headline monitor, a journal monitor and a spare.
-
-A missing value is shown as `—` and is never estimated.
+The view identifies paper, testnet, live public market data, stale data, and unavailable sources.
+A missing measurement appears as `—`. The cards and operational panels remain accessible if the
+room image fails to load.
 
 ## Promotion path
 
@@ -94,8 +27,6 @@ The **Promotion path** panel lists every scope from `/v1/promotion` (see
 - the stage ladder;
 - the clean days and the violations;
 - every reason the next stage is still refused, as the gates report it.
-
-The **Últimas ações** strip ends with the most advanced scope's stage and its next stage.
 
 ## Watchdog
 
@@ -124,14 +55,9 @@ An event that carries no reason shows no **why** list.
 
 ## Desks you can open
 
-In the 3D room a tap or click on a desk opens its drawer. In the photo room every desk is a real
-button, not part of the picture. Hover or focus shows its
-outline and a status dot in the tone of its last action (`ok`, `warn`, `alert`, `working`).
-Click, Enter or Space opens the desk in a drawer; Escape or **Close** shuts it and returns the focus
-to the desk. The open desk is kept in the URL hash, so a desk can be linked: `#floor/risk`,
-`#floor/oms`, `#floor/fusion`, `#floor/reviewer`, `#floor/tradingview`, `#floor/reconciliation`
-(**Copy link** in the drawer). The same six desks are also cards under the scene, which is the
-keyboard way in for the 3D room and the way in when no picture can load.
+The six desk cards below the room open the operational drawers. Click, Enter or Space opens a
+desk. Escape or **Close** closes it and returns focus to the card. Each drawer can also be opened
+from its URL hash, such as `#floor/risk` or `#floor/oms`.
 
 The drawer is a modal dialog: the focus moves into it and stays inside until it closes. Wide
 screens open it as a side panel, narrow ones as a sheet from the bottom. Its panels poll only while
@@ -187,11 +113,6 @@ real money, and no number is shown that was not measured. The state comes from w
 Every payload is narrowed at runtime: an odd or missing field makes that panel UNAVAILABLE or "—"
 and never a TypeError, and a desk that still fails is caught by an error boundary ("Desk view failed
 - reload the page.") without taking the app down.
-
-## Phones
-
-On narrow screens the scene pans sideways and opens centred on the desks. Below it, a card per
-desk shows the same live headline in readable type.
 
 ## Controls
 

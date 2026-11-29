@@ -1,50 +1,34 @@
-// "Controle": the mission-control view of the trading floor, the third view next to "Realista" and
-// "Prédio". Loaded on demand in its own chunk (FloorControl-*.js). The room is the approved mockup
-// picture (public/floorcontrol/room-photo.webp); every panel, agent tag and number on it is drawn
-// live over the picture, at the exact place of its counterpart, so none of the picture's sample
-// figures is ever seen. Every number comes from the API:
+// The control room uses the approved picture (public/floorcontrol/room-photo.webp).
+// Opaque overlays cover the picture's sample panels and agent tags. Every number comes from the API:
 // GET /v1/floor/summary (orders and signals counted in the operational journal), the agent roster,
 // the OMS ledger and the live floor state. A missing source shows "—" and says so, never a guess.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Shared } from "../../main";
-import { dataOf, finiteDecimal, isRecord, rec, type XpLane, useDeskFeed } from "../deskData";
+import { b3Session, dataOf, type FeedState, isRecord, type Ledger, type XpLane, useDeskFeed } from "../deskData";
 import { type FloorAction, type FloorState, STATIONS, type StationId } from "../floorModel";
-import { type Agent, brl, type Ledger, limitsOf, parseLedger, parseRoster, sign } from "../floorBuilding/data";
+import { type Agent, brl, dailyLoss, parseRoster, sign } from "./data";
 import { AgentConversation } from "../AgentConversation";
 
 const POLL = 10000;
 const LANE: Record<XpLane["state"], string> = { unknown: "UNKNOWN", "not-configured": "NOT CONFIGURED", "off-hours": "OFF HOURS", unavailable: "UNAVAILABLE", live: "LIVE", halted: "HALTED" };
 
-export type Summary = {
+type Summary = {
   total: number; today: number; refusedToday: number; signalsToday: number;
-  byVenue: Record<string, number>; windowFull: boolean; day: string | null;
+  windowFull: boolean;
 };
 
-export function parseSummary(raw: unknown): Summary | null {
+function parseSummary(raw: unknown): Summary | null {
   if (!isRecord(raw)) return null;
   const n = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
   const total = n(raw.orders_filled_total), today = n(raw.orders_filled_today);
-  if (total === null || today === null) return null;
-  const byVenue: Record<string, number> = {};
-  for (const [k, v] of Object.entries(rec(raw.orders_filled_by_venue))) { const c = n(v); if (c !== null) byVenue[k] = c; }
-  return {
-    total, today, refusedToday: n(raw.orders_refused_today) ?? 0, signalsToday: n(raw.signals_today) ?? 0,
-    byVenue, windowFull: raw.window_full === true, day: typeof raw.day === "string" ? raw.day : null,
-  };
-}
-
-const B3_OPEN = 10 * 60, B3_CLOSE = 17 * 60 + 55;
-/** Whether the B3 regular session is open now (Brasilia, weekdays 10:00-17:55; no holiday calendar). */
-function b3Open(now: Date): boolean {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(now);
-  const get = (t: string) => parts.find(p => p.type === t)?.value ?? "";
-  const minutes = Number(get("hour")) * 60 + Number(get("minute"));
-  return !["Sat", "Sun"].includes(get("weekday")) && minutes >= B3_OPEN && minutes < B3_CLOSE;
+  const refusedToday = n(raw.orders_refused_today), signalsToday = n(raw.signals_today);
+  if (total === null || today === null || refusedToday === null || signalsToday === null) return null;
+  return { total, today, refusedToday, signalsToday, windowFull: raw.window_full === true };
 }
 
 const AGENT_ID = /\bAG-\d{4}-[A-Z]+\b/gi;
 /** The latest action on this agent's symbol that is not about another agent (a "joined" line names one). */
-export function lastFor(a: Agent, actions: FloorAction[]): FloorAction | null {
+function lastFor(a: Agent, actions: FloorAction[]): FloorAction | null {
   for (let i = actions.length - 1; i >= 0; i--) {
     const act = actions[i];
     if (act.symbol !== a.symbol) continue;
@@ -55,12 +39,11 @@ export function lastFor(a: Agent, actions: FloorAction[]): FloorAction | null {
 }
 
 /** One truthful status line per agent, from its book and the latest pipeline action on its symbol. */
-export function statusLine(a: Agent, last: FloorAction | null, b3: boolean, xpLive: boolean): string {
+function statusLine(a: Agent, last: FloorAction | null, b3: boolean, xpLive: boolean): string {
   if (a.status === "ELIMINATED") return "eliminado · em descanso";
   if (a.floor === "xp" && !xpLive) return "nó XP indisponível";
   if (a.floor === "xp" && !b3) return "fora do pregão";
-  const held = finiteDecimal(a.position);
-  if (held !== null && !/^0*(\.0*)?$/.test(held)) return `posicionado · ${held} ${a.symbol.replace(/USDT$|F$/, "")}`;
+  if (sign(a.position) !== 0) return `posicionado · ${a.position} ${a.symbol.replace(/USDT$|F$/, "")}`;
   if (last) {
     if (/\bjoined\b/i.test(last.headline)) return "entrou no pregão";
     return last.headline.length > 30 ? `${last.headline.slice(0, 29)}…` : last.headline;
@@ -123,9 +106,9 @@ function actor(a: FloorAction): string {
 }
 
 const PNL = ["down", "", "up"] as const;
-const venue = (a: Agent) => (a.floor === "xp" ? "B3" : "BIN");
+const venue = { xp: "XP / B3 (demo)", us: "Alpaca US (paper)", binance: "Binance Spot (testnet)" };
 const stamp = (iso: string | null) => (iso ? iso.replace("T", " ").slice(0, 16) : "—");
-const held = (a: Agent) => { const q = finiteDecimal(a.position); return q === null || sign(q) === 0 ? "sem posição" : `${q} ${a.symbol}`; };
+const held = (a: Agent) => a.position === null ? "—" : sign(a.position) === 0 ? "sem posição" : `${a.position} ${a.symbol}`;
 
 function Avatar({ hue, active }: { hue: number; active: boolean }) {
   return <i className="fc-avatar" aria-hidden="true"
@@ -134,9 +117,9 @@ function Avatar({ hue, active }: { hue: number; active: boolean }) {
 
 // ---------- panels ----------
 function Kpis({ summary, ledger }: { summary: Summary | null; ledger: Ledger | null }) {
-  const usdt = limitsOf(ledger?.accounts.find(a => a.quote === "USDT") ?? null);
-  const brlAcc = limitsOf(ledger?.accounts.find(a => a.quote === "BRL") ?? null);
-  const used = [usdt.daily.used, brlAcc.daily.used].filter((v): v is number => v !== null);
+  const used = ledger && !ledger.unavailable
+    ? ledger.accounts.filter(a => a.quote === "USDT" || a.quote === "BRL").map(dailyLoss).filter((v): v is number => v !== null)
+    : [];
   const worst = used.length ? Math.max(...used) : null;
   const signals = summary?.signalsToday ?? 0;
   const pending = summary ? Math.max(0, signals - summary.today - summary.refusedToday) : null;
@@ -231,7 +214,7 @@ function AgentDetail({ agent: a, last, line, style, onClose }: { agent: Agent; l
       </div>
       <dl>
         <dt>Identificador</dt><dd>{a.id}</dd>
-        <dt>Ambiente</dt><dd>{a.floor === "xp" ? "XP / B3 (demo)" : "Binance Spot (testnet)"} · {a.symbol}</dd>
+        <dt>Ambiente</dt><dd>{venue[a.floor]} · {a.symbol}</dd>
         <dt>Estratégia</dt><dd>{a.kindLabel}</dd>
         <dt>Geração</dt><dd>{a.generation ?? "—"}</dd>
         <dt>Sobrevivência</dt><dd>{a.survival ?? "—"}</dd>
@@ -289,9 +272,9 @@ function Queue({ actions }: { actions: FloorAction[] }) {
   );
 }
 
-export default function FloorControl({ market, state, stateFresh, actions, latest, active, xp }: {
+export default function FloorControl({ market, state, stateFresh, actions, latest, active, xp, ledgerFeed }: {
   market: Shared["market"]; state: FloorState | null; stateFresh: boolean; actions: FloorAction[];
-  latest: Partial<Record<StationId, FloorAction>>; active: (s: StationId) => boolean; xp: XpLane;
+  latest: Partial<Record<StationId, FloorAction>>; active: (s: StationId) => boolean; xp: XpLane; ledgerFeed: FeedState<Ledger>;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -306,13 +289,14 @@ export default function FloorControl({ market, state, stateFresh, actions, lates
   const [mobilePanel, setMobilePanel] = useState<"sources" | "activity" | null>(null);
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 30000); return () => window.clearInterval(t); }, []);
 
-  const roster = dataOf(useDeskFeed("/v1/agents/roster", parseRoster, POLL).state);
-  const ledger = dataOf(useDeskFeed("/v1/oms/ledger", parseLedger, POLL).state);
-  const summaryFeed = useDeskFeed("/v1/floor/summary", parseSummary, POLL);
-  const summary = dataOf(summaryFeed.state);
+  const rosterFeed = useDeskFeed("/v1/agents/roster", parseRoster, POLL).state;
+  const roster = dataOf(rosterFeed);
+  const ledger = ledgerFeed.kind === "live" ? ledgerFeed.data : null;
+  const summaryFeed = useDeskFeed("/v1/floor/summary", parseSummary, POLL).state;
+  const summary = dataOf(summaryFeed);
   const agents = useMemo(() => roster?.agents ?? [], [roster]);
   const selectedAgent = agents.find(agent => agent.id === selectedAgentId) ?? null;
-  const b3 = b3Open(now);
+  const b3 = b3Session(now.getTime()).open;
   const xpLive = xp.state === "live";
   const busySymbols = useMemo(() => new Set(STATIONS.filter(s => active(s.id)).map(s => latest[s.id]?.symbol).filter((s): s is string => Boolean(s))), [active, latest]);
 
@@ -370,7 +354,7 @@ export default function FloorControl({ market, state, stateFresh, actions, lates
               <button type="button" className="fc-tag" aria-pressed={selectedAgentId === a.id} aria-label={`Abrir agente ${a.name ?? a.id}`} onClick={() => setSelectedAgentId(a.id)}>
                 <b><i className={busy ? "busy" : ""} />{a.name ?? a.id}</b>
                 <small>{statusLine(a, lastFor(a, actions), b3, xpLive)}</small>
-                <em title={`${venue(a)} ${a.symbol} · capital ${brl(a.equity)}`}><span className={PNL[sign(a.pnl) + 1]}>{brl(a.pnl, true)}</span> · {a.symbol}</em>
+                <em title={`${venue[a.floor]} ${a.symbol} · capital ${brl(a.equity)}`}><span className={PNL[sign(a.pnl) + 1]}>{brl(a.pnl, true)}</span> · {a.symbol}</em>
               </button>
             ) : (
               <span className="fc-tag"><b><i className="off" />ESTAÇÃO LIVRE</b><small>{roster ? "sem agente nesta estação" : "AGENT ROSTER UNAVAILABLE"}</small><em>—</em></span>
@@ -381,11 +365,12 @@ export default function FloorControl({ market, state, stateFresh, actions, lates
   const focus = (cls: string) => () => wrap.current?.querySelector<HTMLElement>(cls)?.animate([{ boxShadow: "0 0 0 3px #38bdf8" }, { boxShadow: "0 0 0 0 transparent" }], 900);
 
   return (
-    <div ref={wrap} className={`fl-scene fc-scene fc-photo${animate ? "" : " fc-still"}${phone ? " fc-phone" : ""}`} style={{ ["--u" as string]: u, ["--pu" as string]: phone ? 0.62 : u }}
+    <div ref={wrap} className={`fc-scene fc-photo${animate ? "" : " fc-still"}${phone ? " fc-phone" : ""}`} style={{ ["--u" as string]: u, ["--pu" as string]: phone ? 0.62 : u }}
       role="group" aria-label={`Controle do pregão: ${agents.length} agentes, ${summary ? `${summary.total} ordens executadas` : "totais indisponíveis"}`}>
       <div ref={stage} className="fc-stage">
-      <img className="fc-room" src={`${import.meta.env.BASE_URL}${PHOTO.src}`} alt="" aria-hidden="true" decoding="async"
-        style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
+      {!failed && <img className="fc-room" src={`${import.meta.env.BASE_URL}${PHOTO.src}`} alt="" aria-hidden="true" decoding="async"
+        style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
+      {failed && <p className="fc-image-error" role="alert">Imagem da sala indisponível.</p>}
       {stations}
       </div>
       <header className="fc-head" style={phone ? undefined : place(AT.head)}>
@@ -399,8 +384,8 @@ export default function FloorControl({ market, state, stateFresh, actions, lates
         </nav>
         <ul aria-label="Data in this view">
           <li className={state == null ? "stale" : ""}>{mode}</li>
-          <li className={summary ? "live" : "stale"}>{summary ? "SUMMARY LIVE" : summaryFeed.state.kind === "loading" ? "SUMMARY LOADING" : "SUMMARY UNAVAILABLE"}</li>
-          <li className={roster ? "live" : "stale"}>{roster ? `ROSTER LIVE · ${roster.capitalLabel}` : "AGENT ROSTER UNAVAILABLE"}</li>
+          <li className={summaryFeed.kind === "live" ? "live" : "stale"}>{summary ? `SUMMARY ${summaryFeed.kind.toUpperCase()}` : summaryFeed.kind === "loading" ? "SUMMARY LOADING" : "SUMMARY UNAVAILABLE"}</li>
+          <li className={rosterFeed.kind === "live" ? "live" : "stale"}>{roster ? `ROSTER ${rosterFeed.kind.toUpperCase()} · ${roster.capitalLabel}` : "AGENT ROSTER UNAVAILABLE"}</li>
           <li className={market.connected ? "live" : "stale"}>{market.connected ? "MARKET LIVE PUBLIC" : "MARKET LAST KNOWN / REST"}</li>
           <li className={b3 ? "live" : "stale"}>B3 {b3 ? "PREGÃO ABERTO" : "FECHADA"}</li>
         </ul>
@@ -422,8 +407,7 @@ export default function FloorControl({ market, state, stateFresh, actions, lates
       </div>
       {selectedAgent && <AgentDetail agent={selectedAgent} last={lastFor(selectedAgent, actions)} line={statusLine(selectedAgent, lastFor(selectedAgent, actions), b3, xpLive)}
         style={phone ? undefined : place(AT.detail)} onClose={() => setSelectedAgentId(null)} />}
-      {!loaded && !failed && <p className="fl-3d-loading" role="status">Carregando sala de controle…</p>}
-      {failed && <p className="fl-3d-loading" role="alert">Imagem da sala indisponível. Os dados continuam nos painéis e na vista Realista.</p>}
+      {!loaded && !failed && <p className="fc-loading" role="status">Carregando sala de controle…</p>}
     </div>
   );
 }

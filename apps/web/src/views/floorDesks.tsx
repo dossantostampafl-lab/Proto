@@ -104,20 +104,20 @@ const VenueTag = ({ instrument }: { instrument: string | null }) => (isB3(instru
 
 // ---------- the XP / B3 lane ----------
 /** Both executor lanes, read from the same feeds: XP / B3 (lane) and Alpaca US (us). */
-export type XpState = { lane: XpLane; us: UsLane; instruments: string[] | null; killedVenues: string[] | null; ledger: Feed<Ledger> };
+export type XpState = { lane: XpLane; us: UsLane; instruments: string[] | null; killedVenues: string[] | null; ledger: FeedState<Ledger> };
 const LANE_LABEL: Record<XpLaneState, string> = { unknown: "UNKNOWN", "not-configured": "NOT CONFIGURED", "off-hours": "OFF HOURS", unavailable: "UNAVAILABLE", live: "LIVE", halted: "HALTED" };
 
-/** XP and Alpaca routing as the API reports it: agent status (instruments), risk status (halted venues) and, only when either is on, the ledger. */
+/** XP and Alpaca routing as reported by the agent status, risk status and the shared ledger. */
 export function useXpLane(): XpState {
   const agents = useDeskFeed("/v1/agents/status", parseAgentStatus, 10000);
   const risk = useDeskFeed("/v1/risk/status", parseRisk, 10000);
   const instruments = dataOf(agents.state)?.instruments ?? null;
-  const listed = instruments?.some(i => i.startsWith("XP_B3:") || i.startsWith("ALPACA_US:")) ?? false;
-  const ledger = useDeskFeed(listed ? "/v1/oms/ledger" : null, parseLedger, 15000);
+  const ledger = useDeskFeed("/v1/oms/ledger", parseLedger, 10000).state;
   const killedVenues = dataOf(risk.state)?.controls.venues ?? null;
-  const failed = ledger.state.kind === "unavailable" || (ledger.state.kind === "stale" && ledger.state.failed !== null);
-  const lane = deriveXpLane({ instruments, ledger: dataOf(ledger.state), ledgerFailed: failed, killedVenues });
-  const us = deriveUsLane({ instruments, ledger: dataOf(ledger.state), ledgerFailed: failed, killedVenues });
+  const failed = ledger.kind === "unavailable" || (ledger.kind === "stale" && ledger.failed !== null);
+  const laneInput = { instruments, ledger: dataOf(ledger), ledgerFailed: failed, killedVenues };
+  const lane = deriveXpLane(laneInput);
+  const us = deriveUsLane(laneInput);
   return { lane, us, instruments, killedVenues, ledger };
 }
 
@@ -733,7 +733,7 @@ export function DeskDrawer({ id, state, stateFresh, actions, latest, xp, onClose
   // and focus goes back to where it came from (the desk itself when the drawer was opened by a link).
   useEffect(() => {
     const active = document.activeElement;
-    const opener = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
+    const opener = active instanceof HTMLElement ? active : null;
     const root = document.getElementById("root");
     root?.setAttribute("inert", "");
     box.current?.querySelector<HTMLElement>("[data-close]")?.focus();
@@ -753,7 +753,7 @@ export function DeskDrawer({ id, state, stateFresh, actions, latest, xp, onClose
       root?.removeAttribute("inert");
       const back = opener && opener !== document.body && document.contains(opener)
         ? opener
-        : document.querySelector<HTMLElement | SVGElement>(`.fl-hit[data-desk="${id}"], .fl-desks button[data-desk="${id}"]`);
+        : document.querySelector<HTMLButtonElement>(`.fl-desks button[data-desk="${id}"]`);
       back?.focus?.();
     };
   }, [id, onClose]);

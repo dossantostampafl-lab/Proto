@@ -240,16 +240,20 @@ export const parseOrders = (raw: unknown): Order[] | null => isRecord(raw) && Ar
   : null;
 
 export type XpBlock = { accountId: string | null; mode: string | null; unavailable: boolean; halted: boolean | null; balances: { asset: string; total: string; opening: string | null; reserved: string | null }[] };
+export type LedgerAccount = {
+  quote: string; equity: string | null; exposure: string | null;
+  startOfDay: string | null; reference: string | null;
+};
 export type Ledger = {
   accountId: string | null; mode: string | null; venue: string | null; unavailable: boolean;
-  accounts: { quote: string; equity: string | null; exposure: string | null }[];
+  accounts: LedgerAccount[];
   balances: { asset: string; total: string; reserved: string | null }[];
   xp: XpBlock | null;
   /** The Alpaca US paper account (ledger "alpaca_us"), present only when Alpaca routing is on. */
   us: XpBlock | null;
 };
 export const parseLedger = (raw: unknown): Ledger | null => {
-  if (!isRecord(raw)) return null;
+  if (!isRecord(raw) || !isRecord(raw.accounts)) return null;
   const xp = isRecord(raw.xp_b3) ? raw.xp_b3 : null, us = isRecord(raw.alpaca_us) ? raw.alpaca_us : null;
   const block = (b: Record<string, unknown>): XpBlock => ({
     accountId: str(b.account_id), mode: str(b.mode), unavailable: b.unavailable === true, halted: bool(b.venue_halted),
@@ -257,7 +261,13 @@ export const parseLedger = (raw: unknown): Ledger | null => {
   });
   return {
     accountId: str(raw.account_id), mode: str(raw.mode), venue: str(raw.venue), unavailable: raw.unavailable === true,
-    accounts: Object.entries(rec(raw.accounts)).map(([quote, a]) => ({ quote, equity: finiteDecimal(rec(a).equity), exposure: finiteDecimal(rec(a).gross_exposure) })),
+    accounts: Object.entries(raw.accounts).map(([quote, a]) => {
+      const account = rec(a);
+      return {
+        quote, equity: finiteDecimal(account.equity), exposure: finiteDecimal(account.gross_exposure),
+        startOfDay: finiteDecimal(account.start_of_day_equity), reference: finiteDecimal(account.reference_capital),
+      };
+    }),
     balances: Object.entries(rec(raw.balances)).flatMap(([asset, b]) => { const t = decimalOrZero(rec(b).total); return t === null ? [] : [{ asset, total: t, reserved: decimalOrZero(rec(b).reserved) }]; }),
     xp: xp ? block(xp) : null,
     us: us ? block(us) : null,
