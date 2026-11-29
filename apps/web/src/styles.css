@@ -616,6 +616,7 @@ tbody tr:hover td { background: rgba(169, 179, 190, 0.06); }
 .fc-sources li span.off i, .fc-roster li span.off i { background: #ef4444; }
 .fc-sources li em { font-style: normal; text-align: right; color: #e2e8f0; text-decoration: underline; text-decoration-color: rgba(148, 163, 184, 0.5); text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--pu) * 12px); }
 .fc-roster { left: calc(var(--u) * 22px); top: calc(var(--u) * 597px); width: calc(var(--u) * 391px); height: calc(var(--u) * 193px); padding: calc(var(--u) * 20px) calc(var(--u) * 24px); }
+.fc-roster ul { max-height: calc(var(--u) * 136px); overflow-y: auto; }
 .fc-roster header small, .fc-activity header small { margin-left: calc(var(--u) * 10px); font: 600 calc(var(--pu) * 9px) var(--mono); color: #7dd3fc; letter-spacing: 0.06em; }
 .fc-roster-select { width: 100%; display: grid; grid-template-columns: calc(var(--pu) * 26px) calc(var(--u) * 78px) calc(var(--u) * 78px) 1fr; align-items: center; gap: calc(var(--u) * 8px); height: calc(var(--u) * 34px); border: 0; background: none; color: inherit; text-align: left; font: 600 calc(var(--pu) * 13.5px) var(--fc-font); cursor: pointer; padding: 0; border-radius: 6px; }
 .fc-roster-select[aria-pressed="true"] { background: rgba(56, 189, 248, 0.12); }
@@ -697,6 +698,7 @@ tbody tr:hover td { background: rgba(169, 179, 190, 0.06); }
 .fc-phone .fc-panels { order: 2; display: flex; flex-direction: column; gap: 10px; }
 .fc-phone .fc-total, .fc-phone .fc-today, .fc-phone .fc-sources, .fc-phone .fc-roster, .fc-phone .fc-activity, .fc-phone .fc-queue, .fc-phone .fc-agent-detail { position: relative; left: auto; top: auto; width: auto; height: auto; padding: 12px 14px; }
 .fc-phone .fc-ico { top: 14px; right: 14px; }
+.fc-phone .fc-roster ul { max-height: 200px; }
 .fc-phone .fc-roster-select { grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 8px; }
 .fc-phone .fc-roster-select > :last-child { grid-column: 2 / -1; font-weight: 400; color: #94a3b8; }
 .fc-phone .fc-today { grid-template-columns: 1fr; }

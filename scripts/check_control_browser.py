@@ -25,6 +25,7 @@ def serve(port: int) -> None:
             DATABASE_URL=f"sqlite+aiosqlite:///{directory}/fixture.db",
             CONTROL_PERSISTENCE_ENABLED="true",
             AGENT_ROSTER_ENABLED="true",
+            AGENT_MORE_PAIRS="true",
             LIVE_MONITORING_AUTOSTART="false",
             OPERATOR_API_TOKEN="fixture-operator",
         )
@@ -80,10 +81,10 @@ async def exercise(port: int, output: Path) -> None:
                     await expect(room.locator(".fc-room")).to_be_visible(timeout=15000)
                     await expect(room.locator(".fc-roster")).to_be_visible()
                     await expect(room.locator(".fc-queue")).to_be_visible()
-                    # Agents displayed on the room are inspectable without granting
-                    # order authority or replacing their real roster state.
-                    await room.locator(".fc-roster-select").first.click()
-                    await expect(room.locator(".fc-agent-detail")).to_be_visible()
+                    # The real API seeds this extra pair beyond the six room stations.
+                    roster = room.locator(".fc-roster")
+                    await roster.get_by_role("button", name="BNBUSDT", exact=False).click()
+                    await expect(room.locator(".fc-agent-detail")).to_contain_text("BNBUSDT")
                     await room.get_by_role("button", name="Fechar detalhes do agente").click()
                     await expect(room.locator(".fc-agent-detail")).to_have_count(0)
                     desk = page.get_by_role("button", name="Open the Risk Engine desk", exact=False)

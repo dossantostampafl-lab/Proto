@@ -9,8 +9,8 @@ the room is off-screen or the tab is hidden, and respects the system's reduced-m
 
 - `GET /v1/floor/summary` counts journaled orders and signals. If the journal window is full, the
   total is marked as a lower bound.
-- `GET /v1/agents/roster` provides the virtual-capital roster. Selecting an agent opens its book
-  and conversation panel.
+- `GET /v1/agents/roster` provides the virtual-capital roster. The scrollable list includes every
+  agent. Selecting an agent opens its book and conversation panel.
 - `GET /v1/oms/ledger` provides the venue strips and the equity inputs for the daily-loss indicator.
 - `GET /v1/floor/state` refreshes operational state every five seconds. `/ws/floor` streams recent
   actions to the room and the Agent feed.

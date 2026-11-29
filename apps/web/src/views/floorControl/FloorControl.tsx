@@ -184,10 +184,10 @@ function Sources({ state, stateFresh, xp, summary, ledger, mobileOpen }: { state
 function AgentRoster({ agents, actions, b3, xpLive, available, selectedId, onSelect }: { agents: Agent[]; actions: FloorAction[]; b3: boolean; xpLive: boolean; available: boolean; selectedId: string | null; onSelect: (id: string) => void }) {
   return (
     <aside className="fc-roster" aria-label="Agentes do pregão">
-      <header>AGENTES {available && agents.length > 4 && <small>+{agents.length - 4} na legenda</small>}</header>
+      <header>AGENTES {available && <small>{agents.length}</small>}</header>
       {!available ? <p className="fc-note">AGENT ROSTER UNAVAILABLE</p> : agents.length === 0 ? <p className="fc-note">Nenhum agente cadastrado.</p> :
-        <ul>{agents.slice(0, 4).map((a, i) => <li key={a.id}>
-          <button type="button" className="fc-roster-select" aria-pressed={selectedId === a.id} onClick={() => onSelect(a.id)}>
+        <ul>{agents.map((a, i) => <li key={a.id}>
+          <button type="button" className="fc-roster-select" aria-label={`Abrir agente ${a.name ?? a.id} · ${a.symbol}`} aria-pressed={selectedId === a.id} onClick={() => onSelect(a.id)}>
             <Avatar hue={STATIONS_AT[i % STATIONS_AT.length].hue} active={a.status === "ACTIVE"} />
             <b>{a.name ?? a.id}</b>
             <span className={a.status === "ACTIVE" ? "on" : "off"}><i />{a.status === "ACTIVE" ? "Online" : "Eliminado"}</span>
