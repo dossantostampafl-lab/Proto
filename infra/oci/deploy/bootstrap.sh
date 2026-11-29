@@ -5,7 +5,7 @@
 #   bootstrap.sh <api|executor|watchdog|solo> <vault-ocid> <executor-ip> <api-ip> [domain]
 #
 # Installs podman, the OCI CLI (Vault reads as the instance principal), the firewall rules of
-# the role, the secret-fetch unit and the pull-based deploy timer. No secret is written here.
+# the role, log limits, the secret-fetch unit and the pull-based deploy timer. No secret is written here.
 set -euo pipefail
 
 role="${1:?role}" vault="${2:?vault ocid}" executor_ip="${3:?executor ip}" api_ip="${4:?api ip}"
@@ -21,6 +21,19 @@ esac
 
 dnf -y -q install oraclelinux-developer-release-el9
 dnf -y -q install podman firewalld python39-oci-cli
+
+# Keep host logs and Podman's file-logging fallback bounded on small boot volumes.
+install -d -m 0755 /etc/systemd/journald.conf.d /etc/containers/containers.conf.d
+cat >/etc/systemd/journald.conf.d/90-proto-retention.conf <<'EOF'
+[Journal]
+SystemMaxUse=256M
+RuntimeMaxUse=64M
+EOF
+cat >/etc/containers/containers.conf.d/90-proto-retention.conf <<'EOF'
+[containers]
+log_size_max=10485760
+EOF
+systemctl restart systemd-journald.service
 
 systemctl enable --now firewalld
 if [ "$role" = solo ]; then

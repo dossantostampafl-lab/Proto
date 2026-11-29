@@ -285,6 +285,24 @@ merge to main -> CI green -> Deploy workflow -> ghcr.io/<owner>/proto:stable ---
   for the `domain` stack variable or, without one, for `<api-public-ip-with-dashes>.sslip.io`
   (`setup.sh` prints the dashboard address at the end).
 
+### Log storage on an Oracle host
+
+`bootstrap.sh` sets journald budgets of 256 MiB for persistent logs and 64 MiB for runtime logs.
+Podman containers created after bootstrap also have a 10 MiB cap when using file logging.
+Check disk and journal usage on the host before and after removing archived journals:
+
+```sh
+df -h /
+sudo journalctl --disk-usage
+sudo journalctl --rotate --vacuum-size=256M
+sudo journalctl --disk-usage
+df -h /
+```
+
+Inspect rootful Podman usage with `sudo podman system df`. Keep container volumes and database
+data intact. OCI boot-volume quota is based on provisioned size. Freeing files within an attached
+boot volume gives the guest more free space and leaves that OCI quota unchanged.
+
 ### One-time setup
 
 1. **GitHub, repository settings:**
