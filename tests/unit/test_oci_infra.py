@@ -848,6 +848,16 @@ podman() {
         commands = calls.read_text().splitlines()
         starts = [line for line in commands if line.startswith("run -d --name proto-api ")]
         assert bool(starts) is restart
+        revocations = [
+            line for line in commands if line.endswith((" -d proto", " -d proto_paper"))
+        ]
+        assert bool(revocations) is restart
+        if revocations:
+            destination = "proto_paper" if role == "solo" else "proto"
+            assert revocations == [
+                f"exec -i proto-api-db psql -X -v ON_ERROR_STOP=1 -U user -d {destination}"
+            ]
+            assert commands.index(revocations[0]) > commands.index("rm -f proto-api")
         assert (tmp_path / "containers/proto-api").read_text() == role
         assert (tmp_path / "containers/proto-solo-watchdog").exists() is (role == "solo")
         assert "proto-solo-db" not in calls.read_text()

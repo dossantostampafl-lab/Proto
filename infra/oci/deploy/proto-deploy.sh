@@ -60,6 +60,7 @@ ensure_db() {
   [[ "$url" =~ ^postgresql\+asyncpg://([^:]+):([^@]+)@127\.0\.0\.1:5432/(.+)$ ]] \
     || { log "$var is not a local postgresql+asyncpg URL"; exit 1; }
   user="${BASH_REMATCH[1]}" password="${BASH_REMATCH[2]}" db="${BASH_REMATCH[3]}"
+  application_db="$db" application_db_user="$user"
   (umask 077 && printf 'POSTGRES_USER=%s\nPOSTGRES_PASSWORD=%s\nPOSTGRES_DB=%s\n' \
     "$user" "$password" "$db" >"$dbenv")
   # Postgres shares the host network and listens on loopback only. A published port (-p) depends
@@ -80,6 +81,7 @@ ensure_db() {
         [[ "$db" =~ ^[a-zA-Z0-9_]{1,57}$ ]] \
           || { log "database name must contain 1-57 letters, digits or underscores for solo"; exit 1; }
         local paper_db="${db}_paper"
+        application_db="$paper_db"
         podman exec -i "$name" psql -X -v ON_ERROR_STOP=1 -U "$user" -d "$db" \
           -v "paper_db=$paper_db" >/dev/null <<'SQL'
 SELECT format('CREATE DATABASE %I', :'paper_db')
@@ -282,6 +284,18 @@ chatgpt_mounted() {  # the running API container has the ChatGPT session directo
 start() {  # start <image id>
   local image="$1"
   podman rm -f "proto-${service_role}" >/dev/null 2>&1 || true
+  if [ "$service_role" = api ] && [ "$current_role" != "$role" ]; then
+    # Both layouts use the same OAuth issuer. Revoke the destination's old grants after the
+    # previous API has stopped, so it cannot persist them again during the transition.
+    podman exec -i proto-api-db psql -X -v ON_ERROR_STOP=1 \
+      -U "$application_db_user" -d "$application_db" >/dev/null <<'SQL'
+DO $$ BEGIN
+  IF to_regclass('public.control_state') IS NOT NULL THEN
+    DELETE FROM public.control_state WHERE state_key = 'mcp_oauth';
+  END IF;
+END $$;
+SQL
+  fi
   if [ "$role" = api ]; then
     podman rm -f proto-solo-watchdog >/dev/null 2>&1 || true
   fi
