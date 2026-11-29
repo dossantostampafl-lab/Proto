@@ -23,6 +23,7 @@ from apps.api.app import (
 )
 from apps.api.app import settings as settings_module
 from apps.api.app.executor_client import ExecutorUnavailable
+from apps.api.app.executor_quotes import ExecutorQuoteFeed, parse_quote
 from apps.api.app.settings import Settings
 from services.execution import OrderType, TimeInForce, TradeIntent, VenueId
 from services.execution.catalog import B3_INSTRUMENTS, PAPER_INSTRUMENTS
@@ -156,7 +157,7 @@ def intent(instrument_id: str, venue: VenueId) -> TradeIntent:
 
 
 def install_b3_quote(bid: str = "38.10", ask: str = "38.12", *, age: float = 1.0) -> None:
-    feed = b3_quotes.B3QuoteFeed(fetch=None, symbols=["PETR4F"])
+    feed = ExecutorQuoteFeed(fetch=None, symbols=["PETR4F"], interval=2.0, name="b3")
     at = datetime.now(UTC) - timedelta(seconds=age)
     feed._quotes["PETR4F"] = Quote(bid=Decimal(bid), ask=Decimal(ask), observed_at=at)
     b3_quotes.install(feed)
@@ -213,7 +214,7 @@ def test_xp_settings_fail_closed_when_incomplete_or_reused(overrides) -> None:
     ],
 )
 def test_unusable_terminal_quotes_are_dropped(raw) -> None:
-    assert b3_quotes.parse_quote(raw) is None
+    assert parse_quote(raw) is None
 
 
 async def test_the_feed_keeps_the_terminals_own_timestamp_and_drops_what_turns_unusable() -> None:
@@ -224,7 +225,7 @@ async def test_the_feed_keeps_the_terminals_own_timestamp_and_drops_what_turns_u
     async def fetch(names):
         return {"quotes": body}
 
-    feed = b3_quotes.B3QuoteFeed(fetch, ["PETR4F"])
+    feed = ExecutorQuoteFeed(fetch, ["PETR4F"], interval=2.0, name="b3")
     await feed.refresh()
     quote = feed.quote("PETR4F")
     assert quote is not None and quote.observed_at == datetime(2026, 10, 16, 18, 39, 25, tzinfo=UTC)
@@ -243,7 +244,7 @@ async def test_a_failing_executor_does_not_stop_the_feed() -> None:
         stamp = datetime.now(UTC).isoformat()
         return {"quotes": {"PETR4F": {"bid": "38.10", "ask": "38.12", "observed_at": stamp}}}
 
-    feed = b3_quotes.B3QuoteFeed(fetch, ["PETR4F"], interval=0.01)
+    feed = ExecutorQuoteFeed(fetch, ["PETR4F"], interval=0.01, name="b3")
     feed.start()
     try:
         for _ in range(100):
