@@ -750,3 +750,151 @@ def test_a_healthy_deploy_prunes_only_dangling_images(tmp_path: Path) -> None:
         assert calls.read_text().split() == ["image", "prune", "-f"]
         assert done.stdout.rstrip().endswith("done")
         assert ("could not prune unused images" in done.stdout) is logged
+
+
+def test_the_solo_layout_runs_paper_only_with_its_watchdog_and_no_venue_secret() -> None:
+    from apps.api.app.settings import Settings
+
+    deploy = (OCI / "deploy/proto-deploy.sh").read_text()
+    assert re.search(r"solo\) tag=stable ;;", deploy)
+    solo = deploy.split("start() {", 1)[1].split("    solo)\n", 1)[1].split(";;", 1)[0]
+    assert "-e OMS_EXECUTION_BACKEND=paper" in solo
+    assert "EXECUTOR" not in solo and "xp_env_args" not in solo and "alpaca" not in solo
+    assert "--host 127.0.0.1 --port 8000" in solo
+    watchdog = deploy.split("ensure_solo_watchdog() {", 1)[1].split("\n}\n", 1)[0]
+    assert "grep '^WATCHDOG_API_TOKEN=' \"$secrets\"" in watchdog
+    assert "WATCHDOG_API_URL=http://127.0.0.1:8000" in watchdog
+    assert deploy.count('ensure_solo_watchdog "$new"') == 2
+
+    fetch = (OCI / "scripts/fetch-secrets.sh").read_text()
+    roles = dict(re.findall(r"\n  ([a-z-]+)\)\n    pairs=\"(.*?)\" ;;", fetch, re.S))
+    pairs = [line.split("=", 1) for line in roles["solo"].splitlines()]
+    api_allowed = re.search(r"api = \[(.*?)\]", tf("vault.tf"), re.S).group(1)
+    for var, secret in pairs:
+        assert f'"{secret}"' in api_allowed, secret
+        assert var.lower() in Settings.model_fields, var
+    assert not any("EXECUTOR" in var or "CRED" in var for var, _ in pairs)
+
+    bootstrap = (OCI / "deploy/bootstrap.sh").read_text()
+    assert 'solo) ports="443" ;;' in bootstrap
+
+
+def test_api_and_solo_switch_in_place_even_on_the_same_image(tmp_path: Path) -> None:
+    deploy = (OCI / "deploy/proto-deploy.sh").read_text()
+    # Execute the actual deployment flow with Podman/Vault/TLS replaced by offline fakes.
+    deploy = deploy.replace("/etc/proto", str(tmp_path / "etc"))
+    deploy = deploy.replace("/run/proto", str(tmp_path / "run"))
+    deploy = deploy.replace("/var/lib/proto", str(tmp_path / "state"))
+    for directory in ("etc", "run", "state", "containers"):
+        (tmp_path / directory).mkdir()
+    (tmp_path / "etc/deploy.env").write_text(
+        "IMAGE=example/proto\nEXECUTOR_IP=10.0.0.2\nAPI_IP=10.0.0.1\nDOMAIN=\n"
+    )
+    for role in ("api", "solo"):
+        (tmp_path / f"run/{role}.env").write_text(
+            "DATABASE_URL=postgresql+asyncpg://user:password@127.0.0.1:5432/proto\n"
+            f"WATCHDOG_API_TOKEN={'w' * 40}\n"
+        )
+    # A persistent database value predates the layout changes. Removing a container leaves it.
+    volume = tmp_path / "state/proto-api-db"
+    volume.write_text("existing-risk-controls")
+    fake = r"""
+sleep() { :; }
+curl() { :; }
+install() { :; }
+podman() {
+  printf '%s\n' "$*" >>"$SIM/calls"
+  case "$1 $2" in
+    "pull -q" | "image prune" | "logs "*) return 0 ;;
+    "exec -i")
+      if [ "$*" = "exec -i proto-api-db psql -X -v ON_ERROR_STOP=1 -U user -d proto" ]; then
+        [ "${SIM_FAIL_REVOKE:-0}" = 0 ] || return 1
+      fi ;;
+    "exec "*) return 0 ;;
+    "image inspect") echo "${SIM_IMAGE:-same-image}" ;;
+    "container inspect")
+      local name="${@: -1}"
+      [ -f "$SIM/containers/$name" ] || return 1
+      case "$4" in
+        *State.Running*) echo true ;;
+        *NetworkMode*) echo host ;;
+        *Config.Labels*) cat "$SIM/containers/$name" ;;
+        *Mounts*) echo /home/proto/.config/proto/chatgpt ;;
+        *) echo same-image ;;
+      esac ;;
+    "rm -f") rm -f "$SIM/containers/$3" ;;
+    "run -d")
+      local name= label= arg
+      while [ "$#" -gt 0 ]; do
+        arg="$1"; shift
+        case "$arg" in
+          --name) name="$1"; shift ;;
+          --label) label="${1#proto.role=}"; shift ;;
+        esac
+      done
+      printf '%s' "$label" >"$SIM/containers/$name" ;;
+    *) echo "unexpected Podman call: $*" >&2; return 1 ;;
+  esac
+}
+"""
+    script = tmp_path / "deploy.sh"
+    script.write_text(fake + "\n" + deploy)
+    calls = tmp_path / "calls"
+    for index, (role, restart, revoke) in enumerate(
+        (
+            ("api", True, True),
+            ("solo", True, True),
+            ("solo", False, False),
+            ("api", True, True),
+            ("api", True, False),
+        )
+    ):
+        if index == 4:
+            # A released API without proto.role keeps its OAuth sessions on normal updates.
+            (tmp_path / "containers/proto-api").write_text("")
+        (tmp_path / "etc/role").write_text(role)
+        env = {**os.environ, "SIM": str(tmp_path)}
+        if index == 3:
+            calls.write_text("")
+            failed = subprocess.run(
+                ["bash", str(script)],
+                env={**env, "SIM_FAIL_REVOKE": "1"},
+                capture_output=True,
+                text=True,
+            )
+            assert failed.returncode != 0
+            assert "rm -f proto-api\n" not in calls.read_text()
+            assert (tmp_path / "containers/proto-api").read_text() == "solo"
+        if index == 4:
+            env["SIM_IMAGE"] = "updated-image"
+        calls.write_text("")
+        subprocess.run(
+            ["bash", str(script)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        commands = calls.read_text().splitlines()
+        starts = [line for line in commands if line.startswith("run -d --name proto-api ")]
+        assert bool(starts) is restart
+        revocations = [line for line in commands if line.endswith((" -d proto", " -d proto_paper"))]
+        assert bool(revocations) is revoke
+        if revocations:
+            destination = "proto_paper" if role == "solo" else "proto"
+            assert revocations == [
+                f"exec -i proto-api-db psql -X -v ON_ERROR_STOP=1 -U user -d {destination}"
+            ]
+            assert commands.index(revocations[0]) < commands.index("rm -f proto-api")
+        assert (tmp_path / "containers/proto-api").read_text() == role
+        assert (tmp_path / "containers/proto-solo-watchdog").exists() is (role == "solo")
+        assert "proto-solo-db" not in calls.read_text()
+        assert volume.read_text() == "existing-risk-controls"
+        if starts:
+            backend = "paper" if role == "solo" else "executor"
+            assert f"OMS_EXECUTION_BACKEND={backend}" in starts[0]
+            paper_env = f"--env-file {tmp_path}/run/solo-database.env"
+            assert (paper_env in starts[0]) is (role == "solo")
+        if role == "solo":
+            assert "-v paper_db=proto_paper" in calls.read_text()
+            assert (tmp_path / "run/solo-database.env").read_text().endswith("/proto_paper\n")
