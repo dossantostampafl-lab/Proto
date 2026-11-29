@@ -51,10 +51,6 @@ def _profile_credentials_path(profile: str = "default") -> Path:
     return _config_root() / "profiles" / _validate_profile_name(profile) / "credentials.json"
 
 
-def _default_credentials_path() -> Path:
-    return _profile_credentials_path("default")
-
-
 def _inside_git_checkout(path: Path) -> bool:
     resolved = path.expanduser().resolve()
     for directory in (resolved.parent, *resolved.parents):

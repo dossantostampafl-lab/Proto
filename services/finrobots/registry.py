@@ -127,9 +127,6 @@ class FinRobotRegistry:
             raise RegistryError(f"{robot_id.value} already has an implementation bound")
         self._bound[robot_id] = robot
 
-    def unbind(self, robot_id: FinRobotId) -> None:
-        self._bound.pop(robot_id, None)
-
     def bound(self) -> tuple[FinRobot, ...]:
         return tuple(self._bound[r] for r in FinRobotId if r in self._bound)
 

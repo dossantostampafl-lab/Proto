@@ -64,8 +64,11 @@ Opcionais, cada um no seu terminal:
   `WATCHDOG_API_TOKEN` da API, ≥ 32 caracteres, diferente do token do operador).
 - Drills reprodutíveis: `python -m services.drills run ADVERSARIAL_SUITE --seed 7 --out adv.json` e
   `python -m services.drills verify adv.json` (também `RECOVERY_DRILL` e `ROLLBACK_DRILL`).
-- Pilha Docker local: `docker compose config` valida `docker-compose.yml` (API + Postgres + Redis +
-  Prometheus + Grafana; `--profile watchdog` liga o watchdog). `docker-compose.live.yml` é o monitor
+- Pilha Docker local: `docker compose up --build -d` inicia a API, o painel em `:8000` e o Postgres.
+  O perfil `watchdog` liga o watchdog com seu token. O perfil `dev` liga o Vite em `:5173`.
+  O perfil `monitoring` liga Prometheus e Grafana. Para usar Redis no barramento, execute
+  `EVENT_BUS_BACKEND=redis docker compose --profile redis up --build -d`.
+  `docker-compose.live.yml` é o monitor
   público só-leitura (exige `PROTO_DB_PASSWORD` e `GRAFANA_ADMIN_PASSWORD`) e
   `docker-compose.research.yml` o sidecar opcional de pesquisa (exige
   `PROTO_RESEARCH_LLM_KEY_FILE`).
@@ -86,8 +89,7 @@ already exists". Não rode Alembic numa base de produção existente sem antes c
 4. Check `GET /v1/reconciliation` reports `consistent: true`, and with the executor
    `POST /v1/oms/reconcile` (operator token) reports no divergence.
 5. On the dashboard, every panel shows its provenance (live, paper, testnet, demo, stale or
-   unavailable). The floor has three views, "Realista", "Prédio" and "Controle"; the Controle totals
-   come from `GET /v1/floor/summary`.
+   unavailable). The Floor opens the Control Room, whose order totals come from `GET /v1/floor/summary`.
 
 Stop if any configuration points the executor at a non-testnet environment, enables withdrawals or
 raises a constitutional limit: none of those is supported (the executor refuses to start outside

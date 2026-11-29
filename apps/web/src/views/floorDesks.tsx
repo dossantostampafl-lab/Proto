@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { operatorToken } from "../api";
 import { Tag, useCommand } from "../ui";
 import {
-  amt, assertNever, b3Session, type B3Session, dataOf, type Decision, deriveUsLane, deriveXpLane, fin, fmt2, type Feed, type FeedState, isB3, isUs, type Ledger,
+  amt, assertNever, b3Session, dataOf, type Decision, deriveUsLane, deriveXpLane, fin, fmt2, type Feed, type FeedState, isB3, isUs, type Ledger, type MarketSession,
   orDash, type Order, parseAgentStatus, parseDecisions, parseDrill, parseLedger, parseOrders, parseRisk, parseRiskDecisions, parseSignals,
   parseStrategy, parseWatchdog, pctOf, positive, short, subDecimal, type UsLane, type UsLaneState, usSession, useDeskFeed, type XpLane, type XpLaneState,
 } from "./deskData";
@@ -104,24 +104,24 @@ const VenueTag = ({ instrument }: { instrument: string | null }) => (isB3(instru
 
 // ---------- the XP / B3 lane ----------
 /** Both executor lanes, read from the same feeds: XP / B3 (lane) and Alpaca US (us). */
-export type XpState = { lane: XpLane; us: UsLane; instruments: string[] | null; killedVenues: string[] | null; ledger: Feed<Ledger> };
+export type XpState = { lane: XpLane; us: UsLane; instruments: string[] | null; killedVenues: string[] | null; ledger: FeedState<Ledger> };
 const LANE_LABEL: Record<XpLaneState, string> = { unknown: "UNKNOWN", "not-configured": "NOT CONFIGURED", "off-hours": "OFF HOURS", unavailable: "UNAVAILABLE", live: "LIVE", halted: "HALTED" };
 
-/** XP and Alpaca routing as the API reports it: agent status (instruments), risk status (halted venues) and, only when either is on, the ledger. */
+/** XP and Alpaca routing as reported by the agent status, risk status and the shared ledger. */
 export function useXpLane(): XpState {
   const agents = useDeskFeed("/v1/agents/status", parseAgentStatus, 10000);
   const risk = useDeskFeed("/v1/risk/status", parseRisk, 10000);
   const instruments = dataOf(agents.state)?.instruments ?? null;
-  const listed = instruments?.some(i => i.startsWith("XP_B3:") || i.startsWith("ALPACA_US:")) ?? false;
-  const ledger = useDeskFeed(listed ? "/v1/oms/ledger" : null, parseLedger, 15000);
+  const ledger = useDeskFeed("/v1/oms/ledger", parseLedger, 10000).state;
   const killedVenues = dataOf(risk.state)?.controls.venues ?? null;
-  const failed = ledger.state.kind === "unavailable" || (ledger.state.kind === "stale" && ledger.state.failed !== null);
-  const lane = deriveXpLane({ instruments, ledger: dataOf(ledger.state), ledgerFailed: failed, killedVenues });
-  const us = deriveUsLane({ instruments, ledger: dataOf(ledger.state), ledgerFailed: failed, killedVenues });
+  const failed = ledger.kind === "unavailable" || (ledger.kind === "stale" && ledger.failed !== null);
+  const laneInput = { instruments, ledger: dataOf(ledger), ledgerFailed: failed, killedVenues };
+  const lane = deriveXpLane(laneInput);
+  const us = deriveUsLane(laneInput);
   return { lane, us, instruments, killedVenues, ledger };
 }
 
-function useSession(at: (now: number) => B3Session = b3Session): B3Session {
+function useSession(at: (now: number) => MarketSession = b3Session): MarketSession {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => { if (document.visibilityState === "visible") setNow(Date.now()); }, 30000);
@@ -129,7 +129,7 @@ function useSession(at: (now: number) => B3Session = b3Session): B3Session {
   }, []);
   return at(now);
 }
-const sessionText = (s: B3Session, city = "São Paulo") => `${s.open ? "OPEN" : "CLOSED"} · ${s.weekday} ${s.local} in ${city}`;
+const sessionText = (s: MarketSession, city = "São Paulo") => `${s.open ? "OPEN" : "CLOSED"} · ${s.weekday} ${s.local} in ${city}`;
 
 /** A small status strip: what the XP / B3 lane is right now, in words, with no number that was not measured. */
 export function XpStrip({ xp }: { xp: XpState }) {
@@ -733,7 +733,7 @@ export function DeskDrawer({ id, state, stateFresh, actions, latest, xp, onClose
   // and focus goes back to where it came from (the desk itself when the drawer was opened by a link).
   useEffect(() => {
     const active = document.activeElement;
-    const opener = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
+    const opener = active instanceof HTMLElement ? active : null;
     const root = document.getElementById("root");
     root?.setAttribute("inert", "");
     box.current?.querySelector<HTMLElement>("[data-close]")?.focus();
@@ -753,7 +753,7 @@ export function DeskDrawer({ id, state, stateFresh, actions, latest, xp, onClose
       root?.removeAttribute("inert");
       const back = opener && opener !== document.body && document.contains(opener)
         ? opener
-        : document.querySelector<HTMLElement | SVGElement>(`.fl-hit[data-desk="${id}"], .fl-desks button[data-desk="${id}"]`);
+        : document.querySelector<HTMLButtonElement>(`.fl-desks button[data-desk="${id}"]`);
       back?.focus?.();
     };
   }, [id, onClose]);
@@ -814,4 +814,3 @@ export function DeskDrawer({ id, state, stateFresh, actions, latest, xp, onClose
     document.body,
   );
 }
-

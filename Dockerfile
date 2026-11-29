@@ -11,15 +11,42 @@ RUN npm run build \
     && find index.html src -type f | sort | xargs cat \
        | sha256sum | awk '{print $1}' > dist/proto-ui-source.sha256
 
-FROM python:3.13-slim
+FROM python:3.13-slim AS application
 
 # Build provenance (non-secret): the commit this image was built from, shown by /health.
 ARG PROTO_GIT_COMMIT_SHA=""
 ENV PROTO_GIT_COMMIT_SHA=$PROTO_GIT_COMMIT_SHA
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    APP_ENV=production \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY pyproject.toml ./
+COPY alembic.ini ./
+COPY migrations ./migrations
+COPY apps/api ./apps/api
+COPY apps/executor ./apps/executor
+COPY apps/mt5_bridge ./apps/mt5_bridge
+COPY apps/research_worker ./apps/research_worker
+COPY apps/watchdog ./apps/watchdog
+COPY services ./services
+COPY --from=web-build /web/dist ./apps/web/dist
+
+RUN pip install --no-cache-dir . \
+    && useradd --create-home --uid 10001 proto
+
+USER proto
+
+EXPOSE 8000
+
+CMD ["/bin/sh", "-c", "exec uvicorn apps.api.app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+
+# The small Compose layout selects application and uses Settings defaults for optional jobs.
+# OCI's existing stable image retains its configured agent runtime.
+FROM application AS runtime
+
+ENV APP_ENV=production \
     SYSTEM_MODE=LIVE_MONITORING \
     LIVE_MONITORING_AUTOSTART=true \
     SYNTHETIC_RESEARCH_ENABLED=true \
@@ -44,21 +71,3 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     RISK_AUTOMATIC_KILL=false \
     WATCHDOG_HALTS=false \
     TRADINGVIEW_INSTRUMENTS=BINANCE_SPOT:BTCUSDT,BINANCE_SPOT:ETHUSDT,BINANCE_SPOT:SOLUSDT
-
-WORKDIR /app
-
-COPY pyproject.toml ./
-COPY alembic.ini ./
-COPY migrations ./migrations
-COPY apps ./apps
-COPY services ./services
-COPY --from=web-build /web/dist ./apps/web/dist
-
-RUN pip install --no-cache-dir . \
-    && useradd --create-home --uid 10001 proto
-
-USER proto
-
-EXPOSE 8000
-
-CMD ["/bin/sh", "-c", "exec uvicorn apps.api.app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

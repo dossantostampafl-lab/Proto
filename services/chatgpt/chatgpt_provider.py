@@ -16,11 +16,8 @@ from services.chatgpt.contracts import (
     InferenceRequest,
     InferenceResponse,
     InferenceUpstreamResponseError,
-    ProviderHealth,
     ProviderUnavailable,
 )
-
-CHATGPT_USAGE_SETTINGS_URL = "https://chatgpt.com/#settings/Usage"
 
 
 def listed_model_slugs(payload: Any) -> list[str]:
@@ -44,7 +41,6 @@ class ChatGPTPlanProvider:
     """Responses API provider authenticated by Sign in with ChatGPT OAuth."""
 
     name = "chatgpt"
-    usage_url = CHATGPT_USAGE_SETTINGS_URL
 
     def __init__(
         self,
@@ -62,13 +58,6 @@ class ChatGPTPlanProvider:
             raise ValueError("Only the official public Responses endpoint is supported")
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
-
-    @property
-    def account_label(self) -> str | None:
-        try:
-            return self.credentials._read().email
-        except (InferenceAuthenticationError, OSError, ValueError):
-            return None
 
     async def _headers(self) -> dict[str, str]:
         return {
@@ -102,55 +91,6 @@ class ChatGPTPlanProvider:
             if value:
                 return value
         return None
-
-    async def health(self) -> ProviderHealth:
-        try:
-            headers = await self._headers()
-            async with httpx.AsyncClient(timeout=min(self.timeout_seconds, 10.0)) as client:
-                response = await client.get(f"{self.base_url}/models", headers=headers)
-        except (InferenceAuthenticationError, InferenceConfigurationError) as exc:
-            return ProviderHealth(provider=self.name, available=False, detail=str(exc))
-        except (ProviderUnavailable, httpx.HTTPError) as exc:
-            return ProviderHealth(
-                provider=self.name, available=False, detail=exc.__class__.__name__
-            )
-        if response.status_code >= 400:
-            try:
-                payload = response.json()
-            except ValueError:
-                payload = {}
-            code, _ = self._error_details(payload)
-            direct_detail = payload.get("detail") if isinstance(payload, dict) else None
-            diagnostic = (
-                code
-                or (direct_detail if isinstance(direct_detail, str) else None)
-                or "unstructured error"
-            )
-            return ProviderHealth(
-                provider=self.name,
-                available=False,
-                detail=f"model catalog returned HTTP {response.status_code}: {diagnostic}",
-            )
-        try:
-            payload = response.json()
-        except ValueError:
-            return ProviderHealth(
-                provider=self.name, available=False, detail="model catalog returned invalid JSON"
-            )
-        slugs = listed_model_slugs(payload)
-        if not slugs:
-            return ProviderHealth(
-                provider=self.name,
-                available=False,
-                detail="model catalog exposed no display-visible models",
-            )
-        if self.default_model not in slugs:
-            return ProviderHealth(
-                provider=self.name,
-                available=False,
-                detail=f"configured model is not display-visible: {self.default_model}",
-            )
-        return ProviderHealth(provider=self.name, available=True)
 
     @staticmethod
     def _input(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:

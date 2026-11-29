@@ -24,7 +24,6 @@ CONTRACT_VERSION = "finrobots/v1"
 # Free text from a report reaches people and ChatGPT. Control characters are stripped so a
 # report cannot smuggle terminal escapes or hidden markup; length is bounded per field.
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f​-‏‪-‮⁦-⁩]")
-_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,47}$")
 
 
 def clean_text(value: str, limit: int) -> str:
@@ -153,7 +152,3 @@ class FinRobotReport(BaseModel):
             if not usable:
                 raise ValueError("a non-ABSTAIN stance must cite usable evidence")
         return self
-
-
-def valid_robot_key(value: str) -> bool:
-    return bool(_ID_RE.fullmatch(value))
