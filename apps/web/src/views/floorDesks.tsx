@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { operatorToken } from "../api";
 import { Tag, useCommand } from "../ui";
 import {
-  amt, assertNever, b3Session, type B3Session, dataOf, type Decision, deriveUsLane, deriveXpLane, fin, fmt2, type Feed, type FeedState, isB3, isUs, type Ledger,
+  amt, assertNever, b3Session, dataOf, type Decision, deriveUsLane, deriveXpLane, fin, fmt2, type Feed, type FeedState, isB3, isUs, type Ledger, type MarketSession,
   orDash, type Order, parseAgentStatus, parseDecisions, parseDrill, parseLedger, parseOrders, parseRisk, parseRiskDecisions, parseSignals,
   parseStrategy, parseWatchdog, pctOf, positive, short, subDecimal, type UsLane, type UsLaneState, usSession, useDeskFeed, type XpLane, type XpLaneState,
 } from "./deskData";
@@ -121,7 +121,7 @@ export function useXpLane(): XpState {
   return { lane, us, instruments, killedVenues, ledger };
 }
 
-function useSession(at: (now: number) => B3Session = b3Session): B3Session {
+function useSession(at: (now: number) => MarketSession = b3Session): MarketSession {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => { if (document.visibilityState === "visible") setNow(Date.now()); }, 30000);
@@ -129,7 +129,7 @@ function useSession(at: (now: number) => B3Session = b3Session): B3Session {
   }, []);
   return at(now);
 }
-const sessionText = (s: B3Session, city = "São Paulo") => `${s.open ? "OPEN" : "CLOSED"} · ${s.weekday} ${s.local} in ${city}`;
+const sessionText = (s: MarketSession, city = "São Paulo") => `${s.open ? "OPEN" : "CLOSED"} · ${s.weekday} ${s.local} in ${city}`;
 
 /** A small status strip: what the XP / B3 lane is right now, in words, with no number that was not measured. */
 export function XpStrip({ xp }: { xp: XpState }) {
@@ -814,4 +814,3 @@ export function DeskDrawer({ id, state, stateFresh, actions, latest, xp, onClose
     document.body,
   );
 }
-

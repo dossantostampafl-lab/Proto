@@ -9,12 +9,9 @@ import { type Sym, SYMBOLS } from "../api";
 import ROOM from "../assets/floor-room.webp";
 import type { Shared } from "../main";
 import { pct, usd } from "../ui";
-import { changeOf, type FloorAction, type FloorState, isHalted, priceOf, sparkPath, STAGES, STATIONS, type StationId, type Tone, TONE_COLOR, TONE_LABEL } from "./floorModel";
+import { changeOf, type FloorAction, type FloorState, isHalted, priceOf, sparkPath, STAGES, STATIONS, type StationId, TONE_COLOR, TONE_LABEL } from "./floorModel";
 import type { XpLaneState } from "./deskData";
 import { VectorScene } from "./floorSceneVector";
-
-export { isHalted, STAGES, STATIONS, TONE_COLOR };
-export type { Account, FloorAction, FloorState, PromotionScope, StationId, Tone, WatchdogSummary } from "./floorModel";
 
 // The photo is 1179 x 664; every coordinate below is a pixel of it.
 const VW = 1179, VH = 664;

@@ -1,6 +1,6 @@
 // Wire data of the building view, parsed defensively. Every number printed comes from
 // GET /v1/agents/roster or GET /v1/oms/ledger; a missing or odd value stays null and is drawn as "—".
-import { finiteDecimal, fmt2, isRecord, rec, str } from "../deskData";
+import { finiteDecimal, fmt2, isRecord, isVirtualRoster, readRosterAgent, rec, str } from "../deskData";
 
 export type Kind = "own" | "tradingview";
 export type FloorId = "binance" | "xp" | "us";
@@ -15,15 +15,16 @@ export type Agent = {
 export type Roster = { agents: Agent[]; mode: "TESTNET" | "PAPER" | "SIM"; capitalLabel: string; enabled: boolean | null };
 
 export function parseRoster(raw: unknown): Roster | null {
-  if (!isRecord(raw) || !Array.isArray(raw.agents) || raw.capital !== "VIRTUAL") return null;
+  if (!isVirtualRoster(raw)) return null;
   const m = str(raw.data_mode);
   const mode = m === "TESTNET" ? "TESTNET" : m === "PAPER" ? "PAPER" : "SIM";
   const agents: Agent[] = [];
-  for (const a of raw.agents) {
-    if (!isRecord(a) || !isRecord(a.slot)) continue;
-    const id = str(a.agent_id), status = str(a.status), instrument = str(a.slot.instrument_id);
-    if (!id || !instrument || (status !== "ACTIVE" && status !== "ELIMINATED")) continue;
-    const kind: Kind = str(a.slot.kind) === "tradingview" ? "tradingview" : "own";
+  for (const value of raw.agents) {
+    const agent = readRosterAgent(value);
+    if (!agent) continue;
+    const { raw: a, id, status, instrument } = agent;
+    if (!instrument || (status !== "ACTIVE" && status !== "ELIMINATED")) continue;
+    const kind: Kind = agent.kind === "tradingview" ? "tradingview" : "own";
     const book = rec(a.book);
     agents.push({
       id, name: str(a.name), floor: instrument.startsWith("XP_B3:") ? "xp" : instrument.startsWith("ALPACA_US:") ? "us" : "binance", kind,

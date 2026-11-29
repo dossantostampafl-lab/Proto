@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { basename, extname, join, relative, sep } from "node:path";
+import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
@@ -33,6 +33,7 @@ async function filesRecursively(directory) {
 }
 
 const files = await filesRecursively(DIST);
+const bundled = new Set(files);
 const index = await readFile(join(DIST, "index.html"), "utf8");
 const chunkOf = file => /^(Floor3D|Floor3DThree|Floor3DAssets)-[^.]*\.js$/.exec(basename(file))?.[1] ?? null;
 const isFloorAsset = file => relative(DIST, file).split(sep)[0] === "floor3d";
@@ -67,6 +68,12 @@ for (const file of files) {
   } else if (isFloorAsset(file)) {
     floor3dAssets += info.size;
     assert.ok(info.size <= 1024 * 1024, `${file}: a single 3D asset stays under 1 MB`);
+    if (extname(file) === ".gltf") {
+      const model = JSON.parse(await readFile(file, "utf8"));
+      for (const { uri } of [...(model.images ?? []), ...(model.buffers ?? [])]) {
+        if (uri) assert.ok(bundled.has(join(dirname(file), uri)), `${file}: missing bundled asset ${uri}`);
+      }
+    }
   } else {
     initial += info.size;
     if (extname(file) === ".js") {

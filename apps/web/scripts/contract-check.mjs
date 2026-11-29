@@ -130,8 +130,10 @@ assert.match(floor3d, /shadow\.mapSize\.set\(coarse \? 1024 : 2048/, "touch devi
 assert.match(floor3d, /import\("\.\/Floor3DAssets"\)/, "people and textures load on demand, after the scene chunk");
 assert.match(floor3d, /role="progressbar"/, "the 3D floor shows its asset download progress");
 // Trader agents: only what /v1/agents/roster says, labelled as virtual capital; an elimination walks out.
+const deskData = files.find(([p]) => p.endsWith("deskData.ts"))?.[1] ?? "";
+assert.match(deskData, /isRecord\(value\) && value\.capital === "VIRTUAL" && Array\.isArray\(value\.agents\)/, "the roster guard requires virtual capital and an agent list");
 assert.match(floor3d, /"\/v1\/agents\/roster"/, "agent name tags come from the roster API");
-assert.match(floor3d, /raw\.capital !== "VIRTUAL"/, "a roster that is not virtual capital is not shown");
+assert.match(floor3d, /if \(!isVirtualRoster\(raw\)\) return null;/, "the 3D roster must pass the virtual-capital guard");
 assert.match(floor3d, /VIRTUAL \$\{mode === "TESTNET"/, "agent tags say the capital is virtual");
 assert.match(floor3d, /AGENT ROSTER UNAVAILABLE/, "an unavailable roster says so and shows no tags");
 assert.match(floor3d, /a\.event_type === "AGENT_ELIMINATED"\) this\.walkOut\(seat\)/, "an eliminated agent walks out");
@@ -152,7 +154,7 @@ assert.match(floorView, /useFloorViewMode\(\)/, "the view choice is remembered")
 assert.match(floorView, /<Scene market=\{market\}/, "the realistic room stays available");
 assert.match(building, /"\/v1\/agents\/roster"/, "building desks come from the roster API");
 assert.match(building, /"\/v1\/oms\/ledger"/, "building limits come from the OMS ledger");
-assert.match(building, /raw\.capital !== "VIRTUAL"/, "a roster that is not virtual capital is not shown");
+assert.match(building, /if \(!isVirtualRoster\(raw\)\) return null;/, "the building roster must pass the virtual-capital guard");
 assert.match(building, /capital virtual \(testnet\)/, "agent tags say the capital is virtual");
 assert.match(building, /desde que você abriu/, "session-only curves say so");
 assert.match(building, /LANE_LABEL\[xp\.state\]/, "the XP floor shows the real lane state");

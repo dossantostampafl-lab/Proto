@@ -18,6 +18,8 @@ Every file here is CC0 1.0 (public domain); redistribution in this repository is
 - Hair meshes were bound to each body's own skeleton (same rig, same joint names).
 - Geometry: welded, deduplicated, `KHR_mesh_quantization` (no decoder needed).
 - Textures: resized to 1024 px (fabric 512 px) and re-encoded as WebP.
+- Both character models share byte-identical eye and first-hairstyle textures under the original
+  male-model filenames.
 - Animations: only the eight clips above, rotation tracks only (translation on the root bones), no
   finger tracks, resampled.
 - Files are plain `.gltf` + `.bin` + `.webp`: no WebAssembly decoder and no `blob:` URLs, so the

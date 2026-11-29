@@ -111,7 +111,7 @@ export class Human {
   private tag: THREE.Sprite | null = null;
   private readonly walkClip: Clip;
 
-  constructor(assets: FloorAssets, look: Look, private readonly phase: number) {
+  constructor(assets: FloorAssets, look: Look, phase: number) {
     const src = look.sex === "male" ? assets.male : assets.female;
     const model = assets.cloneSkinned(src.scene);
     const hairColor = new THREE.Color(look.hairColor);

@@ -578,12 +578,12 @@
     {
       "name": "T_Eye_Normal.png",
       "mimeType": "image/webp",
-      "uri": "female_T_Eye_Normal.png.webp"
+      "uri": "male_T_Eye_Normal.png.webp"
     },
     {
       "name": "T_Eye_Brown",
       "mimeType": "image/webp",
-      "uri": "female_T_Eye_Brown.webp"
+      "uri": "male_T_Eye_Brown.webp"
     },
     {
       "name": "T_Superhero_Female_Normal",
@@ -603,12 +603,12 @@
     {
       "name": "T_Hair_1_BaseColor",
       "mimeType": "image/webp",
-      "uri": "female_T_Hair_1_BaseColor.webp"
+      "uri": "male_T_Hair_1_BaseColor.webp"
     },
     {
       "name": "T_Hair_1_Normal",
       "mimeType": "image/webp",
-      "uri": "female_T_Hair_1_Normal.webp"
+      "uri": "male_T_Hair_1_Normal.png.webp"
     }
   ],
   "buffers": [

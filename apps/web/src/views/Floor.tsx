@@ -3,10 +3,9 @@ import { get, WS_BASE } from "../api";
 import type { Shared } from "../main";
 import { Button, Panel, Tag } from "../ui";
 import { DeskBoundary, DeskDrawer, DeskFailed, UsStrip, useDeskSelection, useXpLane, XpStrip } from "./floorDesks";
-import { hms, TONE_LABEL } from "./floorModel";
-
+import { type FloorAction, type FloorState, hms, isHalted, type PromotionScope, STAGES, STATIONS, type StationId, TONE_COLOR, TONE_LABEL, type WatchdogSummary } from "./floorModel";
+import { canRender3d, Fallback, Scene } from "./floorScene";
 import { type FloorViewMode, useFloorViewMode } from "./floorViewPref";
-import { canRender3d, Fallback, type FloorAction, type FloorState, isHalted, type PromotionScope, Scene, STAGES, STATIONS, type StationId, TONE_COLOR, type Tone, type WatchdogSummary } from "./floorScene";
 
 function PromotionPath({ scopes }: { scopes: PromotionScope[] | undefined }) {
   if (!scopes) return <p className="empty">Promotion data unavailable.</p>;
@@ -60,9 +59,9 @@ function Watchdog({ watchdog }: { watchdog: WatchdogSummary | undefined }) {
 }
 
 /** One card per desk: the same live headline in readable type, and a button that opens the desk. */
-function DeskCards({ latest, active, selected, onSelect }: {
+function DeskCards({ latest, active, onSelect }: {
   latest: Partial<Record<StationId, FloorAction>>; active: (s: StationId) => boolean;
-  selected: StationId | null; onSelect: (id: StationId) => void;
+  onSelect: (id: StationId) => void;
 }) {
   return (
     <ul className="fl-desks" aria-label="Agent desks">
@@ -225,7 +224,7 @@ export function Floor({ market }: Shared) {
           )
         ) : <div className="fl-pan" ref={pan}><Scene market={market} state={state} stateFresh={floor.stateFresh} actions={floor.actions} latest={floor.latest} active={floor.active} xp={xp.lane.state} onSelect={select} selected={selected} /></div>}
         <p className="fl-hint">Tap or click a desk to open it: live data, its recent actions and, with the operator token, its actions. Drag to orbit the room; the desk cards below open the same desks from the keyboard.</p>
-        <DeskCards latest={floor.latest} active={floor.active} selected={selected} onSelect={select} />
+        <DeskCards latest={floor.latest} active={floor.active} onSelect={select} />
       </Panel>
 
       <div className="floor-side">
