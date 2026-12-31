@@ -90,7 +90,7 @@ uvicorn apps.executor.main:app --port 8100   # executor (needs EXECUTOR_* and PR
 The contract above is imported for efficiency and reporting only; `AGENTS.md` still wins on any
 conflict. Project skills `pragma-debug`, `pragma-feature`, `pragma-audit`, `pragma-delivery` and
 `pragma-benchmark` live in `.claude/skills/` (mirrored for Codex in `.agents/skills/`); invoke
-them only when the task matches. Templates: `docs/pragma/`.
+them only when the task matches.
 
 ## Skills and plugins
 
@@ -102,12 +102,7 @@ opens this repository in Claude Code, including cloud sessions. They install whe
   Python patterns.
 - **Superpowers** (`superpowers@superpowers-marketplace`, from `obra/superpowers`): brainstorming,
   writing-plans, subagent-driven-development, test-driven-development and
-  verification-before-completion. The phase plans follow these workflows (see `docs/superpowers/`).
-
-- **Trading skills** (complete `tradermonty/claude-trading-skills`, MIT, pinned in
-  `third_party/UPSTREAM_MANIFEST.md`): 74 skills in `.claude/skills/`, plus their agents and commands.
-  They are assistant tools only. No PROTO code imports them, and any FMP, FINVIZ or Alpaca key they
-  read stays in the operator's environment, never in the repo.
+  verification-before-completion.
 
 The `AGENTS.md` boundary applies to every skill. No plugin may weaken the financial boundary, add
 credentials or skip CI gates.

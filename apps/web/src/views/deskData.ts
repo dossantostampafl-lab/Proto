@@ -7,7 +7,7 @@ import { get } from "../api";
 // ---------- runtime guards ----------
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 export const rec = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {});
-export const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 export const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 export const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
@@ -75,7 +75,7 @@ export function subDecimal(a: unknown, b: unknown): string | null {
 export const short = (id: string | null) => (id ? id.replace(/^[A-Z_0-9]+:/, "") : "—");
 export const isB3 = (instrumentId: string | null) => Boolean(instrumentId?.startsWith("XP_B3:"));
 export const isUs = (instrumentId: string | null) => Boolean(instrumentId?.startsWith("ALPACA_US:"));
-export const stepValue = (v: unknown): string => (v == null ? "—" : Array.isArray(v) ? (v.length ? v.map(x => (typeof x === "string" ? x : JSON.stringify(x))).join(", ") : "none") : typeof v === "object" ? JSON.stringify(v) : String(v));
+const stepValue = (v: unknown): string => (v == null ? "—" : Array.isArray(v) ? (v.length ? v.map(x => (typeof x === "string" ? x : JSON.stringify(x))).join(", ") : "none") : typeof v === "object" ? JSON.stringify(v) : String(v));
 export function assertNever(value: never): never { throw new Error(`unhandled state ${JSON.stringify(value)}`); }
 
 // ---------- trader roster ----------
@@ -119,12 +119,12 @@ export function usSession(at: number): MarketSession {
  * started 09:30 and stopped 18:10, Monday to Friday, São Paulo time. Outside that window an
  * unreadable XP executor is the schedule, not a fault.
  */
-export function xpNodeScheduled(at: number): boolean {
+function xpNodeScheduled(at: number): boolean {
   return regularSession(at, "America/Sao_Paulo", 570, 1090).open;
 }
 
 // ---------- polling that stops with the drawer and with a hidden tab ----------
-export const POLL_MS = 4000;
+const POLL_MS = 4000;
 export type FeedState<T> =
   | { kind: "off" }
   | { kind: "loading" }
@@ -282,7 +282,7 @@ export const parseDrill = (raw: unknown): Drill | null => isRecord(raw)
 // ---------- the XP / B3 lane ----------
 export type XpLaneState = "unknown" | "not-configured" | "off-hours" | "unavailable" | "live" | "halted";
 export type XpLane = { state: XpLaneState; ledger: Ledger | null; killed: boolean; reason: string };
-export const XP_OFF = "XP routing is off: XP_EXECUTOR_URL is not set on the API.";
+const XP_OFF = "XP routing is off: XP_EXECUTOR_URL is not set on the API.";
 
 /**
  * XP / B3 as the API reports it. NOT CONFIGURED when the pipeline lists no XP_B3 instrument and the
@@ -308,7 +308,7 @@ export function deriveXpLane(input: { instruments: string[] | null; ledger: Ledg
 /** The same states as the XP lane minus OFF HOURS: the Alpaca executor runs on the server around the clock. */
 export type UsLaneState = Exclude<XpLaneState, "off-hours">;
 export type UsLane = { state: UsLaneState; ledger: Ledger | null; killed: boolean; reason: string };
-export const US_OFF = "Alpaca routing is off: ALPACA_EXECUTOR_URL is not set on the API.";
+const US_OFF = "Alpaca routing is off: ALPACA_EXECUTOR_URL is not set on the API.";
 
 /**
  * Alpaca US (paper) as the API reports it, read like the XP lane: NOT CONFIGURED when the pipeline

@@ -36,15 +36,14 @@ def test_every_alert_and_dashboard_metric_is_emitted_by_the_api() -> None:
     assert not missing, f"alerts/dashboards read metrics nobody emits: {sorted(missing)}"
 
 
-def test_each_prometheus_config_loads_only_rule_files_that_exist() -> None:
+def test_prometheus_config_loads_only_rule_files_that_exist() -> None:
     mounted = {
         "/etc/prometheus/live-alerts.yml": MONITORING / "live-alerts.yml",
         "/etc/prometheus/safety-alerts.yml": MONITORING / "safety-alerts.yml",
     }
-    for config in (MONITORING / "prometheus.yml", MONITORING / "prometheus-trading.yml"):
-        spec = yaml.safe_load(config.read_text(encoding="utf-8"))
-        for rule_file in spec["rule_files"]:
-            assert rule_file in mounted and mounted[rule_file].exists(), (config, rule_file)
+    spec = yaml.safe_load((MONITORING / "prometheus-trading.yml").read_text(encoding="utf-8"))
+    for rule_file in spec["rule_files"]:
+        assert rule_file in mounted and mounted[rule_file].exists(), rule_file
     for rule_path in mounted.values():
         groups = yaml.safe_load(rule_path.read_text(encoding="utf-8"))["groups"]
         rules = [rule for group in groups for rule in group["rules"]]

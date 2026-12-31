@@ -58,7 +58,7 @@ export function stopSpeaking(): void {
 
 /** Short sentences queued one after another: Chrome on Android stops an utterance after about
  *  15 seconds, so a long answer read as one utterance is cut off. */
-export function chunks(text: string, size = 180): string[] {
+function chunks(text: string, size = 180): string[] {
   const sentences = text.replace(/\s+/g, " ").trim().match(/[^.!?;:]+[.!?;:]*\s*/g) ?? [];
   const out: string[] = [];
   let current = "";

@@ -1,7 +1,7 @@
 """Agents, strategies and research produce opinions and intents only: no order path.
 
-Fusion, the reviewer, the roster, the signal adapters, the strategy lab, the analytics and the
-isolated research worker must never reach a venue, the OMS, the executor or the Risk Engine's
+Fusion, the reviewer, the roster, the signal adapters, the strategy lab and the analytics
+must never reach a venue, the OMS, the executor or the Risk Engine's
 permit signer themselves. Orders exist only after the API's Risk Engine issues a permit and the
 OMS consumes it (AGENTS.md, financial execution boundary).
 """
@@ -16,7 +16,6 @@ SCANNED = (
     "services/signals",
     "services/research",
     "services/analytics",
-    "apps/research_worker",
 )
 FORBIDDEN = (
     "services.venues",

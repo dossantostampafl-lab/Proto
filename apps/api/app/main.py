@@ -1,7 +1,4 @@
-"""The single Proto API application: research, simulation, paper, live monitoring and dashboard.
-
-`live_app.py` remains a separate, import-isolated read-only monitor for public deployments.
-"""
+"""The single Proto API application: research, simulation, paper, live monitoring and dashboard."""
 
 from __future__ import annotations
 

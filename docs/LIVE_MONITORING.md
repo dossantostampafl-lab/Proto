@@ -1,10 +1,5 @@
 # Live Monitoring
 
-> **Scope (2026-10-27).** This gate covers only the import-isolated, read-only public monitor
-> `apps.api.app.live_app:app` (`Dockerfile.api`, `docker-compose.live.yml`). The full application
-> `apps.api.app.main:app` (root `Dockerfile`, deployed on Oracle Cloud) also runs paper, testnet,
-> demo and paper-broker execution behind the Risk Engine; see `docs/OPERATIONS.md`.
-
 `LIVE_MONITORING` is the read-only runtime for public BTC, ETH and SOL market data.
 
 ## Boundary
@@ -120,7 +115,7 @@ The HTTP monitoring surface is intentionally read-only. Starting and stopping th
 - `GET /live/analytics/{symbol}` - bounded descriptive analytics;
 - `GET /live/metrics/prometheus` - read-only Prometheus gauges/counters for live transport, freshness and BTC/ETH/SOL receipt ages.
 
-The live Prometheus endpoint publishes `proto_live_financial_connectivity 0` and `proto_live_real_money_execution 0` as explicit invariant gauges. `infra/monitoring/prometheus.yml` scrapes it as a separate `proto-live-read-only` job so the existing API metrics job remains unchanged.
+The live Prometheus endpoint publishes `proto_live_financial_connectivity 0` and `proto_live_real_money_execution 0` as explicit invariant gauges. `infra/monitoring/prometheus-trading.yml` scrapes it as a separate `proto-live-read-only` job so the existing API metrics job remains unchanged.
 
 All `/live` monitoring responses, including missing-symbol responses and the Prometheus surface, use `Cache-Control: no-store, max-age=0`. This prevents browsers, reverse proxies and intermediate caches from serving stale monitoring state as though it were current.
 

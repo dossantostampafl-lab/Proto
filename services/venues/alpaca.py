@@ -346,26 +346,6 @@ class AlpacaPaperAdapter:
                 out[str(symbol)] = parsed
         return out
 
-    async def latest_bars(self, symbols: Iterable[str]) -> dict[str, dict[str, str]]:
-        """Latest one-minute IEX bar per symbol (read-only market data), labelled with its feed."""
-
-        names = ",".join(sorted(set(symbols)))
-        body = await self._send(
-            "GET",
-            _data_url("/v2/stocks/bars/latest"),
-            params={"symbols": names, "feed": QUOTE_FEED},
-        )
-        out: dict[str, dict[str, str]] = {}
-        for symbol, raw in (body.get("bars") or {}).items():
-            at = _timestamp(raw.get("t"))
-            try:
-                values = {k: str(Decimal(str(raw[k]))) for k in ("o", "h", "l", "c", "v")}
-            except (KeyError, InvalidOperation):
-                continue
-            if at is not None:
-                out[str(symbol)] = {**values, "observed_at": at.isoformat(), "feed": FEED_LABEL}
-        return out
-
     # --- instruments ----------------------------------------------------------------
 
     async def load_instruments(self, symbols: Iterable[str]) -> dict[str, TradableInstrument]:

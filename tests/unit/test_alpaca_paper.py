@@ -83,9 +83,6 @@ class FakeAlpaca:
             assert request.url.params["feed"] == "iex"
             if path == "/v2/stocks/quotes/latest":
                 return httpx.Response(200, json={"quotes": self.quotes})
-            if path == "/v2/stocks/bars/latest":
-                bar = {"t": "2026-10-27T14:31:00Z", "o": 1, "h": 2, "l": 0.5, "c": 1.5, "v": 9}
-                return httpx.Response(200, json={"bars": {"SPY": bar}})
             return httpx.Response(404, json={"message": "not found"})
         assert request.url.host == "paper-api.alpaca.markets"
         if self.redirect:
@@ -217,7 +214,6 @@ async def test_a_full_lifecycle_touches_only_the_paper_and_data_hosts() -> None:
     await venue.query(order().client_order_id)
     await venue.balances()
     await venue.quotes(["SPY"])
-    await venue.latest_bars(["SPY"])
     await venue.aclose()
     assert fake.hosts == {"paper-api.alpaca.markets", "data.alpaca.markets"}
 
@@ -464,8 +460,6 @@ async def test_quotes_are_iex_labelled_with_alpacas_timestamp_and_one_sided_ones
     assert datetime.fromisoformat(spy["observed_at"]) == datetime(
         2026, 10, 27, 14, 31, 2, 123456, tzinfo=UTC
     )
-    bars = await venue.latest_bars(["SPY"])
-    assert bars["SPY"]["feed"] == "IEX" and Decimal(bars["SPY"]["c"]) == Decimal("1.5")
 
 
 @pytest.mark.parametrize(

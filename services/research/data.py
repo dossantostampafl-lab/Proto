@@ -177,23 +177,6 @@ def download_all(
             log(f"{symbol} {interval}: {len(bars)} bars -> {path}")
 
 
-def check_gaps(bars: Sequence[Bar], interval: str) -> int:
-    """Number of missing bars between consecutive cached bars."""
-
-    step = interval_ms(interval)
-    return sum(
-        (b.open_time - a.open_time) // step - 1
-        for a, b in zip(bars, bars[1:], strict=False)
-        if b.open_time - a.open_time > step
-    )
-
-
-def resample(bars: Sequence[Bar], minutes: int) -> list[Bar]:
-    """Aggregate bars into ``minutes`` buckets (UTC-aligned); a partial last bucket is dropped."""
-
-    return resample_ms(bars, minutes * 60_000)
-
-
 def resample_ms(bars: Sequence[Bar], step: int) -> list[Bar]:
     """Aggregate bars into ``step``-millisecond buckets (UTC-aligned); a partial last bucket is
     dropped."""

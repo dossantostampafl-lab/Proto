@@ -2,7 +2,6 @@ import ast
 from pathlib import Path
 
 LIVE_SCOPE = (
-    Path("apps/api/app/live_app.py"),
     Path("apps/api/app/live_database.py"),
     Path("apps/api/app/live_durability.py"),
     Path("apps/api/app/live_history_metrics.py"),

@@ -154,15 +154,8 @@ def test_the_safety_dashboard_reads_only_exported_metrics(scoped) -> None:
     assert paths == {"/var/lib/grafana/dashboards", "/var/lib/grafana/dashboards-trading"}
     mounts = {v.split(":")[1] for v in compose["volumes"]}
     assert paths <= mounts
-    # Both stacks use the same datasource; only the trading stack mounts the trading dashboard.
-    live = yaml.safe_load(Path("docker-compose.live.yml").read_text())["services"]["grafana"]
     datasource = f"{provisioning}/provisioning/datasources:/etc/grafana/provisioning/datasources:ro"
-    assert datasource in compose["volumes"] and datasource in live["volumes"]
-    assert (
-        f"{provisioning}/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro"
-        in live["volumes"]
-    )
-    assert not any("trading" in v for v in live["volumes"])
+    assert datasource in compose["volumes"]
 
 
 def test_small_compose_keeps_auxiliary_services_optional() -> None:
@@ -196,9 +189,6 @@ def test_prometheus_and_compose_wire_the_safety_job_and_the_watchdog() -> None:
     volumes = compose["prometheus"]["volumes"]
     assert any("safety-alerts.yml" in v for v in volumes)
     assert "./infra/monitoring/prometheus-trading.yml:/etc/prometheus/prometheus.yml:ro" in volumes
-    # The read-only deployment has no trading surfaces, so it keeps its own config untouched.
-    live = yaml.safe_load(Path("infra/monitoring/prometheus.yml").read_text())
-    assert "proto-safety" not in {j["job_name"] for j in live["scrape_configs"]}
     watchdog = compose["watchdog"]
     assert watchdog["profiles"] == ["watchdog"]  # opt in: never started without its token
     assert watchdog["command"] == ["python", "-m", "apps.watchdog"]

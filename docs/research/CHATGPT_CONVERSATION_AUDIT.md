@@ -7,8 +7,8 @@ Implemented now: isolated PROTO OAuth CLI, refresh/sign-out, original provider
 adaptation with no tools/fallback, loopback-only authenticated API, account-owned
 SQL history, evidence snapshots and explanation UI. Disabled by default. See
 [local setup](CHATGPT_LOCAL_SETUP.md) for commands, boundaries and remaining gaps.
-Original source copies/hashes and adaptations are documented in
-`third_party/the_creation_os/UPSTREAM.md`. No upstream license was invented.
+The original source is `the-creation-os` (same owner) at commit
+`595b867e942fadab5668edaea0bf44af227fffb8`. No upstream license was invented.
 
 No real account authorization, external inference, FinRobot research execution,
 merge or deploy is claimed. Multi-user remote hosting and dashboard-native login

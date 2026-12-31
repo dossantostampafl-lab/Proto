@@ -2,9 +2,9 @@ from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
-from apps.api.app.live_app import app
 from apps.api.app.live_history_metrics import live_history_read_metrics
 from apps.api.app.live_monitor import live_monitor
+from apps.api.app.main import app
 from services.market_data import (
     LiveHistoryCursorError,
     LiveTickJournalError,

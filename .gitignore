@@ -23,7 +23,3 @@ graphify-out/
 
 # Strategy-lab market data cache (never committed)
 data/research/
-
-# Local outputs of the vendored trading skills (.claude/skills, see third_party/UPSTREAM_MANIFEST.md)
-/reports/
-/state/

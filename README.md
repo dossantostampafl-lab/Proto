@@ -54,7 +54,6 @@ The event bus runs in memory. Optional Compose profiles are `watchdog` (requires
 | Entry point | Purpose |
 |---|---|
 | `apps.api.app.main:app` | The application: research, simulation, paper, replay, live monitor, operator auth and the built dashboard (`apps/web/dist`) on one origin. |
-| `apps.api.app.live_app:app` | Import-isolated, GET-only public monitor (`Dockerfile.api`, `docker-compose.live.yml`). It cannot load simulation or execution code. |
 
 Core research/simulation routes live in `apps/api/app/core_routes.py`; everything else is a router included by `main.py`.
 
@@ -79,12 +78,9 @@ Only these modes are valid:
 The API reports `real_money_execution: false` in risk and metrics responses. The kill switch
 halts simulation and replay processing.
 
-## Operations and release evidence
+## Operations
 
 - [Operations runbook](docs/OPERATIONS.md)
-- [Five-minute demo](docs/DEMO.md)
-- [Release readiness](docs/RELEASE_READINESS.md)
-- [Benchmark provenance](docs/BENCHMARKS.md)
 
 ## Validation
 

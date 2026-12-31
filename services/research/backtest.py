@@ -107,10 +107,6 @@ class Trade:
     pnl: float  # quote, net of fees
     reason: str
 
-    @property
-    def bars_held(self) -> int:
-        return self.exit_index - self.entry_index + 1
-
 
 @dataclass
 class Result:

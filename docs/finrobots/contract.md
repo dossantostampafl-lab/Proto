@@ -84,7 +84,6 @@ marcação, executor ou ordens indisponíveis) e deve ser relatado assim.
 ou validação de modelos. As rotas `validation_*`, `data-snooping` e `research/quant/*` calculam sob
 demanda (POST), sem expor histórico. Quant Research, Strategy Research e Model Validator devem
 ficar em `ABSTAIN` para essas dimensões até uma rota de leitura com proveniência ser acordada aqui.
-A proposta `docs/research/FINROBOTS-QUANT-CONTRACT-PROPOSAL.md` (#359) é o ponto de partida.
 Nenhum especialista deve chamar essas rotas POST.
 
 **`quant-evidence/1`: implementado** (Codex `beec583`; leitura no snapshot 1.4) (#360, comentário de 2026-10-30).

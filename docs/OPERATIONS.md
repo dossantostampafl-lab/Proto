@@ -68,10 +68,6 @@ Opcionais, cada um no seu terminal:
   O perfil `watchdog` liga o watchdog com seu token. O perfil `dev` liga o Vite em `:5173`.
   O perfil `monitoring` liga Prometheus e Grafana. Para usar Redis no barramento, execute
   `EVENT_BUS_BACKEND=redis docker compose --profile redis up --build -d`.
-  `docker-compose.live.yml` é o monitor
-  público só-leitura (exige `PROTO_DB_PASSWORD` e `GRAFANA_ADMIN_PASSWORD`) e
-  `docker-compose.research.yml` o sidecar opcional de pesquisa (exige
-  `PROTO_RESEARCH_LLM_KEY_FILE`).
 
 Esquema: em instalação nova, `alembic upgrade head` cria todas as tabelas versionadas. A API (e o
 deploy na Oracle) também cria no arranque, com `create_all`, as tabelas que faltarem; por isso uma

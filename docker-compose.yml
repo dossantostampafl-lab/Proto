@@ -51,7 +51,8 @@ services:
     profiles: ["watchdog"]
     build:
       context: .
-      dockerfile: Dockerfile.api
+      dockerfile: Dockerfile
+      target: application
     command: ["python", "-m", "apps.watchdog"]
     environment:
       WATCHDOG_ID: compose-watchdog
