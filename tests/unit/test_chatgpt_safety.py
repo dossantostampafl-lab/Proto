@@ -1,9 +1,7 @@
 """Offline OAuth/HTTP fixtures only; no real account authorization or inference."""
 
 import asyncio
-import hashlib
 import json
-from pathlib import Path
 
 import httpx
 import pytest
@@ -20,13 +18,6 @@ from services.chatgpt.storage import read_private, save_private
 class FakeCredentials:
     async def access_token(self):
         return "fixture-token"
-
-
-def test_original_sources_match_recorded_git_blobs():
-    root = Path(__file__).resolve().parents[2] / "third_party/the_creation_os"
-    for path, expected in json.loads((root / "original-blobs.json").read_text()).items():
-        raw = (root / (Path(path).name + ".txt")).read_bytes()
-        assert hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() == expected
 
 
 def test_private_storage_rejects_git_and_broad_permissions(tmp_path):

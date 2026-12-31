@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
-from typing import Any, Protocol
+from typing import Any
 
 from services.research import indicators as ind
 from services.research.data import Bar
@@ -38,14 +38,6 @@ class Plan:
     @classmethod
     def empty(cls, n: int, *, stop: float = 0.02, target: float = 0.04) -> Plan:
         return cls([0.0] * n, [False] * n, [stop] * n, [target] * n)
-
-
-class Strategy(Protocol):
-    name: str
-
-    def plan(self, bars: Sequence[Bar]) -> Plan: ...
-
-    def describe(self) -> dict[str, Any]: ...
 
 
 def _ok(*values: float) -> bool:

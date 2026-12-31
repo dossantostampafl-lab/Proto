@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from services.execution import ReleaseStage, RiskPermit, TradeIntent, VenueId
 from services.execution.venue import VenueAdapter
 from services.oms import (
+    Divergence,
     ManagedOrder,
     OrderManager,
     SqlLedger,
@@ -263,12 +264,25 @@ class Executor:
             except Exception:
                 logger.exception("refresh failed for %s", order.client_order_id)
 
+    async def _divergences(self) -> list[Divergence]:
+        """Ledger against venue, read with no order in flight. A resting order may have filled
+        since the last poll: its fills are applied before a difference counts as a divergence."""
+
+        oms, ledger, adapter = self._oms(), self.ledger, self.adapter
+        assert ledger is not None and adapter is not None
+
+        async def compare() -> list[Divergence]:
+            return reconcile_balances(await ledger.balances(), await adapter.balances())
+
+        found = await oms.settled(compare)
+        if found and oms.open_orders():
+            await self.poll_open_orders()
+            found = await oms.settled(compare)
+        return found
+
     async def reconcile(self) -> dict[str, Any]:
-        assert self.ledger is not None and self.adapter is not None
         async with self._reconcile_lock:
-            divergences = reconcile_balances(
-                await self.ledger.balances(), await self.adapter.balances()
-            )
+            divergences = await self._divergences()
             self.last_reconcile_at = self._clock()
             self.last_consistent = not divergences
             self.last_divergences = [d.to_dict() for d in divergences]
@@ -309,11 +323,7 @@ class Executor:
     async def release_halt(self) -> dict[str, Any]:
         """Operator action. Refused while the ledger and the venue still disagree."""
 
-        assert self.ledger is not None and self.adapter is not None
-        divergences = reconcile_balances(
-            await self.ledger.balances(), await self.adapter.balances()
-        )
-        if divergences:
+        if await self._divergences():
             raise ExecutorHalted("still diverged from the venue")
         if self._engine is not None:
             async with self._engine.begin() as connection:

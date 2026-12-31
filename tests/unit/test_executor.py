@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -374,3 +375,46 @@ def test_open_orders_filter_lists_only_working_orders_untruncated(fake, db) -> N
         assert "open_only" not in everything
         working = client.get("/v1/orders?limit=500&open=true", headers=AUTH).json()
         assert working["open_only"] is True and working["orders"] == []
+
+
+async def test_reconciling_during_a_submit_never_halts_on_the_unposted_fill(fake, db) -> None:
+    """The venue has filled and the ledger entry is still to come: not a divergence."""
+
+    running = executor(fake, db)
+    await running.start()
+    assert running.oms is not None and running.adapter is not None
+    submit, filled, go_on = running.adapter.submit, asyncio.Event(), asyncio.Event()
+
+    async def slow_answer(order):
+        report = await submit(order)
+        filled.set()
+        await go_on.wait()
+        return report
+
+    running.adapter.submit = slow_answer  # type: ignore[method-assign]
+    trade = intent()
+    sending = asyncio.create_task(running.submit(trade, SIGNER.issue(trade, now=datetime.now(UTC))))
+    await filled.wait()
+    background = asyncio.create_task(running.reconcile())
+    await asyncio.sleep(0.2)
+    go_on.set()
+    assert (await sending).status.value == "FILLED"
+    assert (await background)["consistent"] is True
+    assert running.halted is None
+    await running.stop()
+
+
+async def test_a_resting_fill_not_polled_yet_is_applied_before_calling_a_divergence(
+    fake, db
+) -> None:
+    running = executor(fake, db)
+    await running.start()
+    resting = intent(limit_price=Decimal("60000.00"), time_in_force=TimeInForce.GTC)
+    order = await running.submit(resting, SIGNER.issue(resting, now=datetime.now(UTC)))
+    fake.fill(order.client_order_id)  # filled between two polls
+    assert (await running.reconcile())["consistent"] is True
+    assert running.halted is None and order.status.value == "FILLED"
+
+    fake.balances["USDT"] -= Decimal("1")  # money that no order explains still halts
+    assert (await running.reconcile())["venue_halted"] is True
+    await running.stop()

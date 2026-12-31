@@ -252,3 +252,40 @@ def test_mt5_server_times_are_brasilia_wall_clock_not_utc() -> None:
 
     wall_as_epoch = datetime(2026, 10, 21, 10, 5, tzinfo=UTC).timestamp()
     assert service._time(wall_as_epoch) == "2026-10-21T13:05:00+00:00"
+
+
+async def test_a_crash_between_send_and_record_is_unknown_never_not_found(tmp_path) -> None:
+    """The terminal took the order but the answer was lost. A 404 here would make the OMS mark a
+    live order REJECTED and release its reservation."""
+
+    class Crashing(FakeTerminal):
+        def send(self, request):
+            super().send(request)
+            raise RuntimeError("terminal connection lost")
+
+    terminal = Crashing()
+    app = create_app(terminal, token=TOKEN, store_path=tmp_path / "bridge.sqlite3")
+    client = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+        base_url="http://bridge",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    adapter = await XpMt5Adapter.connect(client, symbols=["PETR4F"])
+    with pytest.raises(VenueOutcomeUnknown):
+        await adapter.submit(order())
+    with pytest.raises(VenueOutcomeUnknown):
+        await adapter.query("PXabc")
+    with pytest.raises(VenueOutcomeUnknown):
+        await adapter.submit(order())  # the same id never reaches the terminal twice
+    assert len(terminal.sent) == 1
+
+
+async def test_a_refused_order_leaves_no_claim(tmp_path) -> None:
+    class Refusing(FakeTerminal):
+        def send(self, request):
+            self.sent.append(request)
+            return {"retcode": 10016, "order": 0, "comment": "Invalid stops"}
+
+    adapter = await XpMt5Adapter.connect(wire(Refusing(), tmp_path), symbols=["PETR4F"])
+    assert (await adapter.submit(order())).status is OrderStatus.REJECTED
+    assert await adapter.query("PXabc") is None

@@ -69,7 +69,7 @@ def _authorize_public(request: Request) -> None:
         raise HTTPException(403, "Cross-origin conversation request refused")
     expected = settings.operator_api_token
     supplied = request.headers.get("X-Proto-Operator-Token", "")
-    if not expected or not hmac.compare_digest(supplied, expected):
+    if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(401, "Operator authentication required")
 
 
@@ -92,7 +92,7 @@ def authorize_operator(request: Request) -> None:
         raise HTTPException(403, "Cross-origin conversation request refused")
     expected = settings.operator_api_token
     supplied = request.headers.get("X-Proto-Operator-Token", "")
-    if not expected or not hmac.compare_digest(supplied, expected):
+    if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(401, "Operator authentication required")
     # This mode must never be reachable through a public forwarding proxy.
     if any(

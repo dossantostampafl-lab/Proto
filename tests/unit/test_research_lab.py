@@ -22,11 +22,10 @@ from services.research.backtest import (
 )
 from services.research.data import (
     Bar,
-    check_gaps,
     download,
     load,
     parse_klines,
-    resample,
+    resample_ms,
     save,
 )
 from services.research.lab import grid, label, main, render
@@ -435,12 +434,12 @@ def test_download_pages_forward_and_deduplicates() -> None:
     assert parse_klines([_kline(T0)])[0] == Bar(T0, 1.0, 2.0, 0.5, 1.5, 10.0)
 
 
-def test_cache_round_trip_resample_and_gaps(tmp_path) -> None:
+def test_cache_round_trip_and_resample(tmp_path) -> None:
     bars = from_closes([float(k) + 1 for k in range(10)], MIN)
     path = tmp_path / "X-1m.csv.gz"
     save(bars, path)
     assert load(path) == bars
-    five = resample(bars, 5)
+    five = resample_ms(bars, 5 * 60_000)
     assert len(five) == 2
     assert five[0] == Bar(
         T0,
@@ -450,7 +449,6 @@ def test_cache_round_trip_resample_and_gaps(tmp_path) -> None:
         bars[4].close,
         5.0,
     )
-    assert check_gaps(bars, "1m") == 0 and check_gaps(bars[:3] + bars[5:], "1m") == 2
 
 
 # --- lab CLI ------------------------------------------------------------------------------

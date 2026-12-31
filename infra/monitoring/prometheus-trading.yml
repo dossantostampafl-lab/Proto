@@ -1,5 +1,5 @@
 # Prometheus for the full trading stack (docker-compose.yml): the read-only live monitor plus the
-# Phase 7 safety metrics. The read-only deployment (docker-compose.live.yml) keeps prometheus.yml.
+# Phase 7 safety metrics.
 global:
   scrape_interval: 5s
   evaluation_interval: 5s

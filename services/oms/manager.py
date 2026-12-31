@@ -25,7 +25,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_UP, Decimal
-from typing import Any
+from typing import Any, TypeVar
 
 from services.execution import (
     ExecutionReport,
@@ -46,9 +46,11 @@ from .ledger import InMemoryLedger, LedgerRejected, SqlLedger, entry_id
 from .store import SqlOrderStore, SqlPermitLedger
 
 logger = logging.getLogger("proto.oms")
+_T = TypeVar("_T")
 
 # Reserve a little above the limit notional so fees never exceed the hold.
 FEE_RESERVE = Decimal("0.005")
+_REASON_MAX = 200  # width of the order store's reason column
 
 
 @dataclass
@@ -199,8 +201,29 @@ class OrderManager:
                 self._set_status(order, OrderStatus.UNKNOWN, reason=type(exc).__name__)
                 await self._commit(order)
                 return order
-            await self._apply(order, report)
+            try:
+                await self._apply(order, report)
+            except Exception as exc:
+                if order.status is not OrderStatus.SUBMITTED:
+                    raise
+                # The venue holds the order but its fill could not be posted. SUBMITTED is
+                # neither polled nor resolvable: UNKNOWN is, by query, and entries are idempotent.
+                logger.error(
+                    "report not applied for %s: %s", order.client_order_id, type(exc).__name__
+                )
+                self._set_status(order, OrderStatus.UNKNOWN, reason=type(exc).__name__)
+                await self._commit(order)
             return order
+
+    async def settled(self, read: Callable[[], Awaitable[_T]]) -> _T:
+        """Run `read` with no order in flight.
+
+        Between a venue fill and its ledger entry the two books legitimately differ: comparing
+        them there would report a divergence that does not exist.
+        """
+
+        async with self._lock:
+            return await read()
 
     async def resolve_unknown(self, client_order_id: str) -> ManagedOrder:
         """Ask the venue what happened. Never resend an order in UNKNOWN."""
@@ -344,7 +367,7 @@ class OrderManager:
             order.status = transition(order.status, status)
             order.history.append(status.value)
         if reason is not None:
-            order.reason = reason
+            order.reason = reason[:_REASON_MAX]
 
     async def _apply(self, order: ManagedOrder, report: ExecutionReport) -> None:
         if report.client_order_id != order.client_order_id:

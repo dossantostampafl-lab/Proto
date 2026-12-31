@@ -21,7 +21,7 @@ export { finiteDecimal, fmt2, pctOf } from "./deskData";
 // ---------- selection kept in the URL hash: #floor/<desk> ----------
 const HASH = /^#floor\/([a-z]+)$/;
 const FLOOR_HASH = /^#floor\//;
-export const deskFromHash = (hash: string): StationId | null => {
+const deskFromHash = (hash: string): StationId | null => {
   const id = HASH.exec(hash)?.[1];
   return STATIONS.find(s => s.id === id)?.id ?? null;
 };

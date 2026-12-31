@@ -2,7 +2,7 @@
 
 Research only: Binance public market data, virtual R$200 agents, no credentials, no order
 authority. `financial_connectivity=false`, `real_money_execution=false`. Code:
-`services/research/short_timeframes.py` (`python -m services.research.short_timeframes 120 out.json`).
+`services/research/short_timeframes.py` at commit `a9e114e` (one-off script, since removed).
 Earlier, broader study: `docs/research/strategy-lab-2026-10-19.md`.
 
 ## Question

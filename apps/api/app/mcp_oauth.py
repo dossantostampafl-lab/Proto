@@ -29,6 +29,7 @@ import functools
 import hashlib
 import hmac
 import html
+import json
 import logging
 import secrets
 from dataclasses import dataclass
@@ -272,7 +273,9 @@ def _allowed_redirect(uri: str) -> bool:
     )
 
 
-async def _form(request: Request) -> dict[str, str] | None:
+async def _body(request: Request) -> bytes | None:
+    """The request body, or ``None`` when it is over the limit (never buffered beyond it)."""
+
     declared = request.headers.get("Content-Length")
     if declared is not None and (not declared.isdigit() or int(declared) > _MAX_FORM_BYTES):
         return None
@@ -281,6 +284,13 @@ async def _form(request: Request) -> dict[str, str] | None:
         body += chunk
         if len(body) > _MAX_FORM_BYTES:
             return None
+    return body
+
+
+async def _form(request: Request) -> dict[str, str] | None:
+    body = await _body(request)
+    if body is None:
+        return None
     try:
         pairs = parse_qsl(body.decode("utf-8"), keep_blank_values=True, strict_parsing=False)
     except UnicodeDecodeError:
@@ -335,14 +345,30 @@ def authorization_server_metadata() -> Response:
 # -- registration ----------------------------------------------------------------------------
 
 
+def _evict_unused_client() -> bool:
+    """Drop the oldest client that holds no token and no code. Registration is anonymous, so
+    without this 20 requests would keep the operator's own ChatGPT out for good."""
+
+    _prune()
+    in_use = {entry.client_id for store in (_codes, _grants) for entry in store.values()}
+    unused = next((client_id for client_id in _clients if client_id not in in_use), None)
+    if unused is None:
+        return False
+    del _clients[unused]
+    return True
+
+
 @router.post("/oauth/register")
 async def register_client(request: Request) -> Response:
     if not available():
         return _not_found()
     if not endpoint_limiter.allow(f"register:{request_client_key(request)}"):
         return _oauth_error("slow_down", "too many requests", 429)
+    raw = await _body(request)
+    if raw is None:
+        return _oauth_error("invalid_client_metadata", "body is too large")
     try:
-        body = await request.json()
+        body = json.loads(raw)
     except ValueError:
         return _oauth_error("invalid_client_metadata", "body must be JSON")
     if not isinstance(body, dict):
@@ -359,7 +385,7 @@ async def register_client(request: Request) -> Response:
     method = body.get("token_endpoint_auth_method", "none")
     if method != "none":
         return _oauth_error("invalid_client_metadata", "only public clients (none) are supported")
-    if len(_clients) >= MAX_CLIENTS:
+    if len(_clients) >= MAX_CLIENTS and not _evict_unused_client():
         return _oauth_error("invalid_client_metadata", "client registry is full", 403)
     name = str(body.get("client_name") or "ChatGPT")[:80]
     client = _Client(secrets.token_urlsafe(24), tuple(uris), name)

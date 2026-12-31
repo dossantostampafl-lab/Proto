@@ -1,6 +1,6 @@
 import { readOperatorToken, writeOperatorToken } from "./operatorTokenStore";
 // Typed client for the Proto API. Same-origin by default; VITE_API_BASE_URL overrides for local dev.
-export const API_BASE = import.meta.env.VITE_API_BASE_URL || window.location.origin;
+const API_BASE = import.meta.env.VITE_API_BASE_URL || window.location.origin;
 export const WS_BASE = API_BASE.replace(/^http/, "ws");
 
 export const SYMBOLS = ["BTC", "ETH", "SOL"] as const;

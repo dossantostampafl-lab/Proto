@@ -781,6 +781,11 @@ async def test_xp_and_alpaca_fills_reach_their_agents_books(monkeypatch, surface
         agent_us_enabled=True,
     )
     monkeypatch.setattr(instrument_registry, "settings", configured)
+
+    async def no_fx(_asset):
+        return None
+
+    monkeypatch.setattr(roster_surface, "brl_per", no_fx)  # never the public rate endpoint
     roster = await roster_surface.ready()
     spy = roster.active_for(Slot(SlotKind.EMA, "ALPACA_US:SPY"))
     petr = roster.active_for(Slot(SlotKind.EMA, "XP_B3:PETR4F"))

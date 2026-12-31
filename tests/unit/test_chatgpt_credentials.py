@@ -1,4 +1,5 @@
-# Adapted original offline tests; see third_party/the_creation_os/UPSTREAM.md.
+# Adapted original offline tests; github.com/dossantostampafl-lab/the-creation-os
+# at commit 595b867e942fadab5668edaea0bf44af227fffb8.
 from __future__ import annotations
 
 import json
