@@ -587,3 +587,39 @@ async def test_refresh_applies_venue_changes_and_escalates_a_lost_order() -> Non
     refreshed = await oms.refresh(lost.client_order_id)
     assert refreshed.status is OrderStatus.UNKNOWN and refreshed.reason == "missing at venue"
     assert oms.open_orders() == []
+
+
+async def test_a_ledger_failure_after_the_venue_accepted_leaves_the_order_unknown() -> None:
+    """The venue filled but the entry failed: SUBMITTED would never be polled nor resolved."""
+
+    adapter = paper()
+    oms, ledger = await setup(adapter)
+    post, calls = ledger.post, 0
+
+    async def failing_once(batch):
+        nonlocal calls
+        calls += 1
+        if calls == 2:  # 1 is the reservation, 2 the fill
+            raise RuntimeError("database gone")
+        return await post(batch)
+
+    ledger.post = failing_once
+    trade = intent()
+    order = await oms.submit(trade, SIGNER.issue(trade, now=NOW))
+    assert order.status is OrderStatus.UNKNOWN and order.reason == "RuntimeError"
+
+    resolved = await oms.resolve_unknown(order.client_order_id)
+    assert resolved.status is OrderStatus.FILLED
+    assert reconcile_balances(await ledger.balances(), await adapter.balances()) == []
+
+
+async def test_a_long_reason_fits_the_order_store(engine) -> None:
+    class Wordy(PaperVenueAdapter):
+        async def submit(self, order):
+            report = await super().submit(order)
+            return report.model_copy(update={"reason": "x" * 500})
+
+    oms, _ = await boot(engine, venue_of(Wordy))
+    trade = intent()
+    order = await oms.submit(trade, SIGNER.issue(trade, now=NOW))
+    assert order.reason is not None and len(order.reason) == 200  # the column's width

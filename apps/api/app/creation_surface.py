@@ -42,7 +42,7 @@ def _verify_identity(token: str | None) -> None:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The Creation bridge is not configured",
         )
-    if token is None or not hmac.compare_digest(token, expected):
+    if token is None or not hmac.compare_digest(token.encode(), expected.encode()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="The Creation service identity was not verified",

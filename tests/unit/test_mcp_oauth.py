@@ -377,3 +377,33 @@ async def test_rotating_the_mcp_token_or_revoking_signs_out_after_restart(
     client.post("/v1/mcp/oauth/revoke", headers={"X-Proto-Operator-Token": OPERATOR})
     await _restart()
     assert mcp_call(client, access).status_code == 401
+
+
+def test_anonymous_registrations_cannot_lock_chatgpt_out(client):
+    """Registration is open by design: unused clients give way, signed-in ones never do."""
+
+    signed_in = register(client)
+    verifier, challenge = pkce()
+    code = code_from(approve(client, authorize_params(signed_in, challenge)))
+    assert exchange(client, signed_in, code, verifier).status_code == 200
+    for _ in range(mcp_oauth.MAX_CLIENTS + 5):
+        newest = register(client)
+    assert len(mcp_oauth._clients) == mcp_oauth.MAX_CLIENTS
+    assert {signed_in, newest} <= set(mcp_oauth._clients)
+
+
+def test_registration_body_is_bounded(client):
+    oversized = {"redirect_uris": [CALLBACK], "client_name": "x" * 20_000}
+    assert client.post("/oauth/register", json=oversized).status_code == 400
+    assert not mcp_oauth._clients
+
+
+def test_a_non_ascii_token_is_refused_not_a_server_error(client):
+    response = client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+        headers={"Authorization": b"Bearer " + b"\xe7" * 32},
+    )
+    assert response.status_code == 401
+    operator = {"X-Proto-Operator-Token": b"\xe7" * 32}
+    assert client.post("/v1/mcp/oauth/revoke", headers=operator).status_code == 401

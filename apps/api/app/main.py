@@ -273,7 +273,7 @@ async def operator_authentication_policy(request: Request, call_next) -> Respons
                 content={"detail": "Operator authentication is not configured"},
             )
         supplied = request.headers.get("X-Proto-Operator-Token")
-        if supplied is None or not hmac.compare_digest(supplied, expected):
+        if supplied is None or not hmac.compare_digest(supplied.encode(), expected.encode()):
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Operator identity was not verified"},

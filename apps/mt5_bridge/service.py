@@ -73,6 +73,11 @@ class _Store:
             return None
         return {"ticket": row[0], "symbol": row[1], "side": row[2], "quantity": row[3]}
 
+    def drop(self, client_order_id: str) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM orders WHERE client_order_id = ?", (client_order_id,))
+            self._db.commit()
+
     def put(self, client_order_id: str, ticket: int, request: OrderRequest) -> None:
         with self._lock:
             self._db.execute(
@@ -115,6 +120,7 @@ def create_app(terminal: g.Mt5Gateway, *, token: str, store_path: Path) -> FastA
         raise ValueError("the bridge token must be at least 32 characters")
     expected = token.encode()
     store = _Store(store_path)
+    submitting = threading.Lock()  # one order at a time: check, claim, send, record
     app = FastAPI(title="PROTO MT5 bridge", docs_url=None, redoc_url=None)
 
     def authorized(authorization: str = Header(default="")) -> None:
@@ -134,6 +140,8 @@ def create_app(terminal: g.Mt5Gateway, *, token: str, store_path: Path) -> FastA
 
     def report(client_order_id: str, saved: dict[str, Any]) -> dict[str, Any]:
         ticket = int(saved["ticket"])
+        if not ticket:  # sent, but its answer never came back: only the terminal knows
+            return {"client_order_id": client_order_id, "status": "UNKNOWN"}
         active = terminal.active_order(ticket)
         order = active or terminal.history_order(ticket)
         deals = [d for d in terminal.deals(ticket) if float(d.get("volume", 0)) > 0]
@@ -228,6 +236,10 @@ def create_app(terminal: g.Mt5Gateway, *, token: str, store_path: Path) -> FastA
 
     @app.post("/v1/orders", dependencies=[Depends(authorized)])
     def submit(request: OrderRequest) -> dict[str, Any]:
+        with submitting:
+            return place(request)
+
+    def place(request: OrderRequest) -> dict[str, Any]:
         demo_only()
         saved = store.get(request.client_order_id)
         if saved is not None:  # the same id never places a second order
@@ -261,8 +273,12 @@ def create_app(terminal: g.Mt5Gateway, *, token: str, store_path: Path) -> FastA
                 if request.time_in_force == "IOC"
                 else g.ORDER_FILLING_RETURN,
             )
+        # Claimed (ticket 0) before it is sent: a crash in between must read as unknown, never
+        # as an order that does not exist.
+        store.put(request.client_order_id, 0, request)
         result = terminal.send(mt5_request)
         if int(result.get("retcode", -1)) not in g.ACCEPTED_RETCODES or not result.get("order"):
+            store.drop(request.client_order_id)
             return {
                 "client_order_id": request.client_order_id,
                 "status": "REJECTED",
@@ -289,7 +305,7 @@ def create_app(terminal: g.Mt5Gateway, *, token: str, store_path: Path) -> FastA
         saved = store.get(client_order_id)
         if saved is None:
             raise HTTPException(404, "unknown order")
-        if terminal.active_order(int(saved["ticket"])) is not None:
+        if int(saved["ticket"]) and terminal.active_order(int(saved["ticket"])) is not None:
             terminal.send({"action": g.TRADE_ACTION_REMOVE, "order": int(saved["ticket"])})
         return report(client_order_id, saved)
 

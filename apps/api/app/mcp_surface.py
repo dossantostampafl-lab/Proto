@@ -269,7 +269,7 @@ def _authorized(request: Request) -> bool:
     if scheme.lower() != "bearer" or not supplied:
         return False
     expected = settings.mcp_api_token
-    if expected is not None and hmac.compare_digest(supplied, expected):
+    if expected is not None and hmac.compare_digest(supplied.encode(), expected.encode()):
         return True
     # An access token from the connector's OAuth sign-in (mcp_oauth): same read-only tools.
     return mcp_oauth.valid_access_token(supplied)

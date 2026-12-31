@@ -573,8 +573,12 @@ async def reconcile(venue: VenueId = VENUE) -> dict[str, object]:
         }
     if venue is not VENUE:
         raise ExecutorUnavailable(f"{venue.value} runs on its own executor only")
-    _, ledger, adapter = await components()
-    found = reconcile_balances(await ledger.balances(), await adapter.balances())
+    oms, ledger, adapter = await components()
+
+    async def compare():
+        return reconcile_balances(await ledger.balances(), await adapter.balances())
+
+    found = await oms.settled(compare)
     if found:
         await _halt_venue([d.to_dict() for d in found])
     return {
